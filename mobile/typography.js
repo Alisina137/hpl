@@ -45,5 +45,5 @@ export function Text({style,children,...props}){
 }
 export function TextInput({style,value,placeholder,keyboardType,secureTextEntry,passwordField,...props}){
  const {lang,ready}=useContext(FontContext),flat=StyleSheet.flatten(style)||{},weight=weightOf(flat.fontWeight),latin=passwordField||secureTextEntry||['email-address','url','numeric','number-pad','decimal-pad','phone-pad'].includes(keyboardType),content=String(value||placeholder||''),effective=latin?'en':lang;
- return <NativeInput {...props} keyboardType={keyboardType} secureTextEntry={secureTextEntry} value={value} placeholder={placeholder} style={[style,typography(ready,effective,latin?'':content,weight,flat),latin?{textAlign:'left'}:null]}/>
+ return <NativeInput {...props} keyboardType={keyboardType} secureTextEntry={secureTextEntry} value={value} placeholder={placeholder} style={[{fontSize:16},style,typography(ready,effective,latin?'':content,weight,flat),latin?{textAlign:'left'}:null]}/>
 }
