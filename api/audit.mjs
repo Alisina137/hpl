@@ -46,3 +46,6 @@ export function auditDate(value,end=false){
  if(!Number.isFinite(base.getTime())||base.toISOString().slice(0,10)!==value)throw Error('Invalid date');
  return new Date(base.getTime()-270*60000+(end?86400000:0)).toISOString();
 }
+
+// Match the audited subject, not the actor. Legacy events without a structured subject are omitted.
+export function accountSubjectMatches(row,id){const d=parseDetails(row.change_details);return String(d.accountId??'')===String(id)}

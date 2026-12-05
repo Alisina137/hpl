@@ -12,7 +12,7 @@ import {recordFilters} from './record-filters.mjs';
 import {mobileRecordQuery,filterMobileRows} from './mobile-records.mjs';
 import {calendarQuery,monthSchedule} from './mobile-calendar.mjs';
 import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs';
-import {auditKinds,kindSQL,diff,recordChanges,accountChanges,appendAudit,auditView,auditDate} from './audit.mjs';
+import {auditKinds,kindSQL,diff,recordChanges,accountChanges,appendAudit,auditView,auditDate,accountSubjectMatches} from './audit.mjs';
 const app=express();app.disable('x-powered-by');
 const proxyHops=process.env.TRUST_PROXY_HOPS||'0';if(!/^[01]$/.test(proxyHops))throw Error('TRUST_PROXY_HOPS must be 0 or 1');app.set('trust proxy',Number(proxyHops));
 app.use('/api',apiSecurity(originAllowlist()));
@@ -279,6 +279,19 @@ async function activity(req,res,module){
   });res.set('Cache-Control','no-store').json(response);
  }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 }
+// Administrator-only subject history, across workspace transfers. Never expose raw details.
+app.get('/api/users/:id/history',async(req,res)=>{
+ if(req.user.role!=='admin')return fail(res,403,'Admin access required');
+ if(!validId(req.params.id))return fail(res,404,'User not found');
+ try{const result=await db.transaction(async()=>{
+  await lockAccounts();await verifySession(req);
+  if(!await db.prepare('SELECT id FROM users WHERE id=?').get(req.params.id))throw accountError(404,'User not found');
+  const rows=await db.prepare(auditSelect+auditFrom+' WHERE '+kindSQL+'=? ORDER BY audit.id DESC').all('account');
+  const matches=rows.filter(row=>accountSubjectMatches(row,req.params.id)),total=matches.length,pageSize=20,page=Math.min(Math.max(1,Math.ceil(total/pageSize)),Math.max(1,Number.parseInt(req.query.page,10)||1));
+  return {events:matches.slice((page-1)*pageSize,page*pageSize).map(row=>auditView(row,req.user)),total,page,pageSize};
+ });res.set('Cache-Control','no-store').json(result)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
+});
+
 app.get('/api/account-activity',async(req,res)=>activity(req,res,'accounts'));
 
 // Dashboard endpoints are separate from the existing web summary contract.
@@ -368,7 +381,7 @@ app.get('/api/:module/records/:id/history',async(req,res)=>{
   const row=await db.prepare('SELECT id,assigned_to,archived_at FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
   if(!row||(row.archived_at&&req.user.role==='employee'))throw accountError(404,'Record not found');
   if(req.user.role==='employee'&&String(row.assigned_to)!==String(req.user.id))throw accountError(403,'History is available only for your assigned records');
-  return auditPage(req.params.module,req.user,{page:req.query.page},row.id);
+  return auditPage(req.params.module,req.user,{page:req.query.page,kind:req.query.kind,from:req.query.from,to:req.query.to},row.id);
  });res.set('Cache-Control','no-store').json(result)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 });
 app.post('/api/:module/records',async(req,res)=>{

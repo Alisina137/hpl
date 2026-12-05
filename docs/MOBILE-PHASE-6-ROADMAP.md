@@ -39,3 +39,6 @@ Workflow status stages for all five workspaces; schedule calendar for operations
 
 ## 6G — Team and account management
 Manager may create employees in own department; admin can create all roles and modify other accounts with version/impact checks. Mobile handover shows temporary credentials only after successful create/reset, supports explicit native text sharing, clears on dismissal. Mobile PDF file export is not complete: installed APK has no file/print/share-file native module; preserve web PDF and schedule native export with 6I/6K runtime approval. No automatic write retry.
+
+## 6H — Activity and audit
+Activity timeline with server-side filters and sanitized event details; record history filters; administrator-only account subject history across workspaces. Actor summary is capped by existing API; manual ID available. Account subject history omits legacy events lacking structured accountId and scans account events before paging. No raw audit reasons, passwords, or withheld field values exposed. Requires backend deployment; no native/schema change.

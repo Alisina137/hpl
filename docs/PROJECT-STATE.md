@@ -170,3 +170,6 @@
 
 ### Phase 6G — Mobile team and account management
 - Staff directory filters, role-scoped account creation, administrator-only impact preview, optimistic-version role/workspace changes, activation/deactivation and temporary password resets. Existing server revocation and assignment release rules preserved. One-time in-memory handover with masked/revealable password, explicit native text-share confirmation, no persistence. Existing web PDF unchanged; mobile PDF file creation/sharing requires an approved native runtime change and remains pending. No schema/native dependencies. CI/device acceptance pending.
+
+### Phase 6H — Activity and audit
+- Mobile activity timeline with workspace event totals, applied event-type/actor/record/date filters, expandable sanitized before/after changes, whitelisted metadata, pagination and retry. Record history gains event/date filters; employee history remains restricted to current assignments with redacted actors/changes. Admin-only account subject history across departments, using structured accountId (legacy events without subject omitted). Sensitive audit views discard cached data on errors. Account history scans account events in memory; benchmark/index before scale. No schema/native changes. Backend deployment and CI/device verification pending.
