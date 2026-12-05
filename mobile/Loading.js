@@ -13,3 +13,20 @@ export function BusyLabel({busy,label,children,color='#fff',textStyle}){
  return <View style={styles.inline} accessibilityLabel={busy?label:undefined} accessibilityLiveRegion="polite">{busy?<Spinner small color={color}/>:<Text style={textStyle}>{children}</Text>}</View>;
 }
 const styles=StyleSheet.create({ring:{width:32,height:32,borderWidth:3,borderRadius:16},small:{width:18,height:18,borderRadius:9,borderWidth:2},loading:{minHeight:120,alignItems:'center',justifyContent:'center',padding:20},compact:{minHeight:58,flexDirection:'row',padding:10},screen:{flex:1},inline:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,flexWrap:'wrap'}});
+
+// Animate a loaded group, never each individual row. Keep a visible, stable layout
+// during refresh and do not rerun the animation when a form field is edited.
+export function Reveal({children,loading=false,revision,style}){
+ const value=useRef(new Animated.Value(1)).current;
+ const [reduce,setReduce]=useState(null);
+ useEffect(()=>{let live=true;AccessibilityInfo.isReduceMotionEnabled().then(v=>{if(live)setReduce(v)}).catch(()=>{if(live)setReduce(true)});const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduce);return()=>{live=false;sub.remove()}},[]);
+ React.useLayoutEffect(()=>{
+  value.stopAnimation();
+  if(loading||reduce!==false){value.setValue(1);return}
+  value.setValue(0);
+  const animation=Animated.timing(value,{toValue:1,duration:240,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false});
+  animation.start();
+  return()=>animation.stop();
+ },[loading,revision,reduce,value]);
+ return <Animated.View style={[style,{opacity:value.interpolate({inputRange:[0,1],outputRange:[.55,1]}),transform:[{translateY:value.interpolate({inputRange:[0,1],outputRange:[5,0]})}]}]}>{children}</Animated.View>;
+}
