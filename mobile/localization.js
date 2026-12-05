@@ -2899,6 +2899,18 @@ export const messages=Object.freeze({
   "View all": [
     "مشاهده همه",
     "ټول وګورئ"
+  ],
+  "Assigned records": [
+    "سوابق واگذارشده",
+    "سپارل شوي ریکارډونه"
+  ],
+  "Assignment coverage": [
+    "پوشش واگذاری",
+    "د سپارنې پوښښ"
+  ],
+  "All records": [
+    "همه سوابق",
+    "ټول ریکارډونه"
   ]
 });
 
