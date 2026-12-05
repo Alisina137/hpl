@@ -7,10 +7,10 @@ try{
  try{
   // PostgreSQL advisory lock prevents concurrent migration owners.
   await client.query('SELECT pg_advisory_lock(61710715)');
-  try{await client.query(await readFile(new URL('./schema-postgres.sql',import.meta.url),'utf8'));await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/002-inventory-serial.sql',import.meta.url),'utf8'));await client.query('COMMIT')}
+  try{await client.query(await readFile(new URL('./schema-postgres.sql',import.meta.url),'utf8'));await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/002-inventory-serial.sql',import.meta.url),'utf8'));await client.query('COMMIT');await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/003-record-lifecycle.sql',import.meta.url),'utf8'));await client.query('COMMIT')}
   catch(error){await client.query('ROLLBACK');throw error}
   const applied=await client.query('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1');
-  if(Number(applied.rows[0]?.version)!==2)throw Error('Schema version 2 did not apply');
-  console.log('PostgreSQL schema version 2 is ready');
+  if(Number(applied.rows[0]?.version)!==3)throw Error('Schema version 3 did not apply');
+  console.log('PostgreSQL schema version 3 is ready');
  }finally{await client.query('SELECT pg_advisory_unlock(61710715)');client.release()}
 }finally{await pool.end()}

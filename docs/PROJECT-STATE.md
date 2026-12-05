@@ -24,3 +24,7 @@
 - Admin organization overview; per-department real record/assignment totals and status breakdowns; specialized record columns and read-only detail modal. Scoped API detail/summary, assignment filters, numeric PostgreSQL counts; overview admin-only.
 - Mobile My Work, Records and Profile tabs; server-side status/assignment filters, pagination, full assigned count, fresh record detail and reason field for manager recovery. Existing app clients remain compatible. No schema migration.
 - Tests cover overview role isolation, summary counts, assignment filtering and detail authorization. Full locale/RTL polish, durable versioning, archive/restore, and hosted acceptance remain pending; Phase 2B manual checklist not fully confirmed.
+
+## Phase 2D — Archive and optimistic concurrency
+- Add schema migration 003 (version and archived_at), default active lists, manager/admin archive and restore, archived export scope, archive exclusion for employees. Existing rows remain active, with version 1. Version preconditions required for record edits, assignment and lifecycle actions; version increments on imports too. Atomic edit plus assignment in web save. Conflict responses include latest scoped record for review. Archive is not deletion.
+- Older installed Android APKs cannot send required record versions and will receive HTTP 428 on writes: rebuild before testing mobile updates. No account changes. Tests added for stale edits, archive permissions, restore, import protection. Hosted acceptance and full P2 closure remain pending.

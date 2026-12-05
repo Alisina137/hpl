@@ -81,11 +81,12 @@ app.patch('/api/users/:id',async(req,res)=>{
  res.json(publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(target.id)));
 });
 async function workspaceSummary(module,user){
- const grouped=await db.prepare('SELECT status,assigned_to,COUNT(*) count FROM records WHERE module=? GROUP BY status,assigned_to').all(module);
+ const grouped=await db.prepare('SELECT status,assigned_to,COUNT(*) count FROM records WHERE module=? AND archived_at IS NULL GROUP BY status,assigned_to').all(module);
  const counts=new Map();let total=0,assigned=0,mine=0;
  for(const row of grouped){const n=Number(row.count);total+=n;counts.set(row.status,(counts.get(row.status)||0)+n);if(row.assigned_to!=null)assigned+=n;if(String(row.assigned_to)===String(user.id))mine+=n}
  const last=user.role==='employee'?null:await db.prepare('SELECT * FROM imports WHERE module=? ORDER BY id DESC LIMIT 1').get(module);
- return {total,assigned,unassigned:total-assigned,myAssignments:mine,byStatus:[...counts].map(([status,count])=>({status,count})),lastImport:last?{...last,errors:JSON.parse(last.errors)}:null};
+ const archived=user.role==='employee'?0:Number((await db.prepare('SELECT count(*) count FROM records WHERE module=? AND archived_at IS NOT NULL').get(module)).count);
+ return {total,archived,assigned,unassigned:total-assigned,myAssignments:mine,byStatus:[...counts].map(([status,count])=>({status,count})),lastImport:last?{...last,errors:JSON.parse(last.errors)}:null};
 }
 app.get('/api/overview',async(req,res)=>{
  if(req.user.role!=='admin')return fail(res,403,'Admin access required');
@@ -95,8 +96,8 @@ app.get('/api/overview',async(req,res)=>{
 app.use('/api/:module',scope);
 app.get('/api/:module/summary',async(req,res)=>res.json(await workspaceSummary(req.params.module,req.user)));
 function recordView(row,module,role){
- const allowed=statusChoices(module,row.status,role);
- return {...row,payload:JSON.parse(row.payload),allowed_statuses:allowed,reason_statuses:allowed.filter(next=>requiresReason(module,row.status,next))};
+ const allowed=row.archived_at?[]:statusChoices(module,row.status,role);
+ return {...row,version:Number(row.version),payload:JSON.parse(row.payload),allowed_statuses:allowed,reason_statuses:allowed.filter(next=>requiresReason(module,row.status,next))};
 }
 app.get('/api/:module/records',async(req,res)=>{
  const q=String(req.query.q||'').slice(0,100), status=String(req.query.status||'');
@@ -106,6 +107,11 @@ app.get('/api/:module/records',async(req,res)=>{
  const assignment=String(req.query.assignment||'all');
  if(!['all','mine','unassigned'].includes(assignment))return fail(res,400,'Invalid assignment filter');
  let filter="module=? AND (name LIKE ? ESCAPE '\\' OR external_key LIKE ? ESCAPE '\\') AND (?='' OR status=?)";
+ const archive=String(req.query.archive||'active');
+ if(!['active','archived','all'].includes(archive))return fail(res,400,'Invalid archive filter');
+ if(req.user.role==='employee'&&archive!=='active')return fail(res,403,'Archive access requires a manager');
+ if(archive==='active')filter+=' AND archived_at IS NULL';
+ if(archive==='archived')filter+=' AND archived_at IS NOT NULL';
  if(assignment==='mine'){filter+=' AND assigned_to=?';args.push(req.user.id)}
  if(assignment==='unassigned')filter+=' AND assigned_to IS NULL';
  const total=Number((await db.prepare(`SELECT count(*) count FROM records WHERE ${filter}`).get(...args)).count);
@@ -114,7 +120,7 @@ app.get('/api/:module/records',async(req,res)=>{
 });
 app.get('/api/:module/records/:id',async(req,res)=>{
  const row=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
- if(!row)return fail(res,404,'Record not found');
+ if(!row||(row.archived_at&&req.user.role==='employee'))return fail(res,404,'Record not found');
  res.json(recordView(row,req.params.module,req.user.role));
 });
 app.post('/api/:module/records',async(req,res)=>{
@@ -128,12 +134,24 @@ app.post('/api/:module/records',async(req,res)=>{
   res.status(201).json({id:Number(result.lastInsertRowid)});
  }catch(e){if(duplicate(e))return fail(res,409,conflictMessage(e));throw e}
 });
+function checkVersion(req,res,current){
+ if(!Number.isInteger(req.body?.version)||req.body.version<1){fail(res,428,'Record version required. Reload the web app or install the updated mobile app.');return false}
+ if(req.body.version!==Number(current.version)){res.status(409).json({error:'Record changed since you opened it. Review the latest record before saving.',code:'VERSION_CONFLICT',latest:recordView(current,req.params.module,req.user.role)});return false}
+ return true;
+}
+async function stale(req,res){
+ const row=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
+ if(!row||(row.archived_at&&req.user.role==='employee'))return fail(res,404,'Record not found');
+ return res.status(409).json({error:'Record changed since you opened it. Review the latest record before saving.',code:'VERSION_CONFLICT',latest:recordView(row,req.params.module,req.user.role)});
+}
 app.patch('/api/:module/records/:id',async(req,res)=>{
  const module=req.params.module, current=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,module);
  if(!current)return fail(res,404,'Record not found');
- if(req.user.role==='employee'&&current.assigned_to!==req.user.id)return fail(res,403,'Only assigned records can be updated');
+ if(req.user.role==='employee'&&String(current.assigned_to)!==String(req.user.id))return fail(res,403,'Only assigned records can be updated');
+ if(current.archived_at)return fail(res,409,'Restore this record before editing');
+ if(!checkVersion(req,res,current))return;
  if(req.user.role==='employee'){
-  if(!req.body||Object.keys(req.body).some(key=>key!=='status')||!Object.hasOwn(req.body,'status'))return fail(res,403,'Employees may update status only');
+  if(!req.body||Object.keys(req.body).some(key=>!['status','version'].includes(key))||!Object.hasOwn(req.body,'status'))return fail(res,403,'Employees may update status only');
   if(!statusChoices(module,current.status,req.user.role).includes(req.body.status))return fail(res,400,'Choose the next status in the workflow');
  }
  const nextStatus=req.body?.status??current.status;
@@ -143,23 +161,57 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
  if(req.body?.external_key!==undefined&&req.body.external_key!==current.external_key)return fail(res,400,'External ID cannot be changed');
  let row;try{row=validateRow(module,{...JSON.parse(current.payload),...req.body,external_key:current.external_key,name:req.body?.name??current.name,status:req.body?.status??current.status},{legacyStatusOnly:req.user.role==='employee'})}catch(e){return fail(res,400,e.message)}
  if(await serialExists(module,row.payload,current.id))return fail(res,409,'Inventory serial number already exists');
+ let assigned=current.assigned_to;
+ if(req.user.role!=='employee'&&Object.hasOwn(req.body,'assigned_to')){
+  const value=req.body.assigned_to;
+  if(value===''||value===null)assigned=null;
+  else if(String(value)!==String(current.assigned_to)){
+   const employee=await db.prepare("SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'").get(value,module);
+   if(!employee)return fail(res,404,'Active employee not found in this workspace');assigned=employee.id;
+  }
+ }
  let changed;try{changed=await db.transaction(async()=>{
-  const result=await db.prepare('UPDATE records SET name=?,payload=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND status=?'+(req.user.role==='employee'?' AND assigned_to=?':'')).run(row.name,JSON.stringify(row.payload),row.status,current.id,module,current.status,...(req.user.role==='employee'?[req.user.id]:[]));
+  const result=await db.prepare('UPDATE records SET name=?,payload=?,status=?,assigned_to=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL'+(req.user.role==='employee'?' AND assigned_to=?':'')).run(row.name,JSON.stringify(row.payload),row.status,assigned,current.id,module,req.body.version,...(req.user.role==='employee'?[req.user.id]:[]));
   if(!result.changes)return false;
   await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus+(reason?' — '+reason:''));
+  if(String(assigned)!==String(current.assigned_to))await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,assigned==null?'unassigned':'assigned');
   return true;
  });
  }catch(e){if(duplicate(e))return fail(res,409,conflictMessage(e));throw e}
- if(!changed)return fail(res,409,'Record changed; refresh before updating');
- res.json({ok:true});
+ if(!changed)return stale(req,res);
+ res.json({ok:true,version:Number(current.version)+1});
 });
 app.patch('/api/:module/records/:id/assign',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
- const target=await db.prepare('SELECT id FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
- const user=await db.prepare("SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'").get(req.body?.userId,req.params.module);
- if(!target||!user)return fail(res,404,'Record or employee not found in this workspace');
- await db.prepare('UPDATE records SET assigned_to=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(user.id,target.id);
- await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(req.params.module,target.id,req.user.id,'assigned');res.json({ok:true});
+ const target=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
+ if(!target)return fail(res,404,'Record not found');
+ if(target.archived_at)return fail(res,409,'Restore this record before assigning it');
+ if(!checkVersion(req,res,target))return;
+ const value=req.body.userId;
+ const user=value===null?null:await db.prepare("SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'").get(value,req.params.module);
+ if(value!==null&&!user)return fail(res,404,'Active employee not found in this workspace');
+ const changed=await db.transaction(async()=>{
+  const result=await db.prepare('UPDATE records SET assigned_to=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL').run(user?.id??null,target.id,req.params.module,req.body.version);
+  if(!result.changes)return false;
+  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(req.params.module,target.id,req.user.id,user?'assigned':'unassigned');return true;
+ });
+ if(!changed)return stale(req,res);res.json({ok:true,version:Number(target.version)+1});
+});
+app.post('/api/:module/records/:id/:action',async(req,res,next)=>{
+ const {module,id,action}=req.params;
+ if(!['archive','restore'].includes(action))return next();
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ const current=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(id,module);
+ if(!current)return fail(res,404,'Record not found');
+ if(!checkVersion(req,res,current))return;
+ const archiving=action==='archive';
+ if(Boolean(current.archived_at)===archiving)return fail(res,409,archiving?'Record is already archived':'Record is already active');
+ const changed=await db.transaction(async()=>{
+  const result=await db.prepare('UPDATE records SET archived_at='+(archiving?'CURRENT_TIMESTAMP':'NULL')+',version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=?').run(id,module,req.body.version);
+  if(!result.changes)return false;
+  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,id,req.user.id,archiving?'archived':'restored');return true;
+ });
+ if(!changed)return stale(req,res);res.json({ok:true,version:Number(current.version)+1});
 });
 app.post('/api/:module/import',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
@@ -169,9 +221,10 @@ app.post('/api/:module/import',async(req,res)=>{
  try{await db.transaction(async()=>{
   for(let i=0;i<rows.length;i++){
    let row;try{row=validateRow(module,rows[i])}catch(e){rejected++;errors.push({line:i+2,message:e.message});continue}
-   const previous=await db.prepare('SELECT id FROM records WHERE module=? AND external_key=?').get(module,row.external_key);
+   const previous=await db.prepare('SELECT id,version,archived_at FROM records WHERE module=? AND external_key=?').get(module,row.external_key);
+   if(previous?.archived_at){rejected++;errors.push({line:i+2,message:'Restore the archived record before importing updates'});continue}
    if(await serialExists(module,row.payload,previous?.id)){rejected++;errors.push({line:i+2,message:'Inventory serial number already exists'});continue}
-   if(previous){await db.prepare('UPDATE records SET name=?,payload=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(row.name,JSON.stringify(row.payload),row.status,previous.id);updated++}
+   if(previous){const changed=await db.prepare('UPDATE records SET name=?,payload=?,status=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND version=? AND archived_at IS NULL').run(row.name,JSON.stringify(row.payload),row.status,previous.id,previous.version);if(!changed.changes){rejected++;errors.push({line:i+2,message:'Record changed during import; retry'});continue}updated++}
    else{await db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status);inserted++}
   }
   await db.prepare('INSERT INTO imports(module,actor_id,inserted,updated,rejected,errors) VALUES(?,?,?,?,?,?)').run(module,req.user.id,inserted,updated,rejected,JSON.stringify(errors));
@@ -181,9 +234,10 @@ app.post('/api/:module/import',async(req,res)=>{
 });
 app.get('/api/:module/export',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
- const fields=['external_key','name',...modules[req.params.module].fields.map(([key])=>key).filter(k=>k!=='name'),'status'];
+ const fields=['external_key','name',...modules[req.params.module].fields.map(([key])=>key).filter(k=>k!=='name'),'status','archived_at','version'];
  const encode=s=>'"'+String(s??'').replaceAll('"','""')+'"';
- const rows=await db.prepare('SELECT * FROM records WHERE module=? ORDER BY id').all(req.params.module);
+ const archive=String(req.query.archive||'active');if(!['active','archived','all'].includes(archive))return fail(res,400,'Invalid archive filter');
+ const rows=await db.prepare('SELECT * FROM records WHERE module=?'+(archive==='active'?' AND archived_at IS NULL':archive==='archived'?' AND archived_at IS NOT NULL':'')+' ORDER BY id').all(req.params.module);
  const csv=[fields.join(','),...rows.map(r=>{const payload=JSON.parse(r.payload);return fields.map(k=>encode(k in r?r[k]:payload[k])).join(',')})].join('\r\n');
  res.set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition',`attachment; filename="${req.params.module}.csv"`).send(csv);
 });

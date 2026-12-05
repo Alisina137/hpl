@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 const dir=mkdtempSync(join(tmpdir(),'fieldops-test-'));const port=44100+Math.floor(Math.random()*1000);
 const child=spawn(process.execPath,['api/server.mjs'],{cwd:process.cwd(),env:{...process.env,DB_PATH:join(dir,'db.sqlite'),PORT:String(port)},stdio:'ignore'});
-async function api(path,token,method='GET',body){const r=await fetch(`http://127.0.0.1:${port}/api${path}`,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()}}
+async function api(path,token,method='GET',body){if(method==='PATCH'&&/\/records\/\d+(\/assign)?$/.test(path)&&body&&!Object.hasOwn(body,'version')){const current=await api(path.replace(/\/assign$/,''),token);if(current.status===200)body={...body,version:current.data.version}}const r=await fetch(`http://127.0.0.1:${port}/api${path}`,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()}}
 async function login(email,field){const r=await api('/login',null,'POST',{email,password:'DemoPass2026!',field});assert.equal(r.status,200);return r.data.token}
 test('role isolation, assignment, ingestion and account shutdown',async t=>{
  t.after(()=>{child.kill();rmSync(dir,{recursive:true,force:true})});
@@ -53,6 +53,24 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api(`/inventory/records/${second.data.id}`,admin,'PATCH',{serial:'p2-serial'})).status,409);
  assert.equal((await api(`/inventory/records/${second.data.id}`,admin,'PATCH',{external_key:'CHANGED'})).status,400);
  assert.equal((await api('/inventory/import',admin,'POST',{csv:'external_key,name,serial,location\nP2-A4,Imported,p2-serial,Kabul\nP2-A5,New,P2-THIRD,Kabul'})).data.rejected,1);
+ const route=`/inventory/records/${assetCreated.data.id}`;
+ const before=(await api(route,admin)).data;
+ assert.equal((await api(route,admin,'PATCH',{version:null,name:'Missing version'})).status,428);
+ const saved=await api(route,admin,'PATCH',{version:before.version,name:'Revised asset'});assert.equal(saved.status,200);
+ const stale=await api(route,admin,'PATCH',{version:before.version,name:'Stale edit'});assert.equal(stale.status,409);assert.equal(stale.data.latest.name,'Revised asset');
+ const inventoryEmployee=await login('inventory@demo.local','inventory');
+ assert.equal((await api(route+'/archive',inventoryEmployee,'POST',{version:saved.data.version})).status,403);
+ assert.equal((await api(route+'/archive',admin,'POST',{version:before.version})).status,409);
+ const archived=await api(route+'/archive',admin,'POST',{version:saved.data.version});assert.equal(archived.status,200);
+ assert.equal((await api('/inventory/records?q=P2-A1',admin)).data.total,0);
+ assert.equal((await api('/inventory/records?q=P2-A1&archive=archived',admin)).data.total,1);
+ assert.equal((await api('/inventory/records?archive=archived',inventoryEmployee)).status,403);
+ assert.equal((await api(route,inventoryEmployee)).status,404);
+ assert.equal((await api(route,admin,'PATCH',{version:archived.data.version,name:'Blocked'})).status,409);
+ assert.equal((await api('/inventory/import',admin,'POST',{csv:'external_key,name,serial,location\nP2-A1,Overwrite,P2-SERIAL,Kabul'})).data.rejected,1);
+ const restored=await api(route+'/restore',admin,'POST',{version:archived.data.version});assert.equal(restored.status,200);
+ assert.equal((await api('/inventory/records?q=P2-A1',admin)).data.total,1);
+ assert.equal((await api(route,admin)).data.name,'Revised asset');
  const created=await api('/users',admin,'POST',{name:'New Operations Employee',email:'new-ops@example.test',password:'TemporaryPass2026!',role:'employee',module:'operations'});
  assert.equal(created.status,201);assert.equal(created.data.must_change_password,true);
  const first=await api('/login',null,'POST',{email:'new-ops@example.test',password:'TemporaryPass2026!',field:'operations'});

@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY, module TEXT NOT NULL,
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, module TEXT NOT NULL, record_id INTEGER, actor_id INTEGER NOT NULL REFERENCES users(id), action TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
 // Preserve legacy records; if duplicate serials exist, fail clearly rather than deleting data.
 db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS inventory_serial_unique ON records (lower(trim(json_extract(payload,'$.serial')))) WHERE module='inventory' AND NULLIF(trim(json_extract(payload,'$.serial')),'') IS NOT NULL;`);
+const recordColumns=db.prepare("PRAGMA table_info(records)").all().map(column=>column.name);
+if(!recordColumns.includes('version'))db.exec('ALTER TABLE records ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
+if(!recordColumns.includes('archived_at'))db.exec('ALTER TABLE records ADD COLUMN archived_at TEXT');
+db.exec('CREATE INDEX IF NOT EXISTS records_archive_lookup ON records(module,archived_at)');
 const columns=db.prepare("PRAGMA table_info(users)").all().map(column=>column.name);
 if(!columns.includes('must_change_password'))db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0');
 if(!columns.includes('locale'))db.exec("ALTER TABLE users ADD COLUMN locale TEXT NOT NULL DEFAULT 'en'");
@@ -39,8 +43,9 @@ if(!db.prepare('SELECT id FROM users LIMIT 1').get() && process.env.SEED_DEMO!==
  const examples={operations:[['OPS-100','Kabul field visit',{location:'Sharenaw, Kabul',contact:'Site coordinator',priority:'High'}]],logistics:[['SHP-200','Medical supplies delivery',{origin:'Kabul',destination:'Herat',driver:'Unassigned'}]],recruitment:[['APP-300','Sample Candidate',{position:'Software Engineer',contact:'sample@example.test',source:'Career page'}]],inventory:[['AST-400','Laptop 014',{serial:'SN-DEMO-014',location:'Kabul office',holder:'Unassigned'}]],support:[['CASE-500','Website access request',{contact:'sample@example.test',channel:'Email',description:'Cannot open account page'}]]};
  for(const [module,rows] of Object.entries(examples))for(const [key,name,payload] of rows)record.run(module,key,name,JSON.stringify(payload),modules[module].statuses[0]);
 }
-db.transaction=async work=>{
- db.exec('BEGIN IMMEDIATE');
- try{const value=await work();db.exec('COMMIT');return value}catch(error){db.exec('ROLLBACK');throw error}
+let pending=Promise.resolve();
+db.transaction=work=>{
+ const run=pending.then(async()=>{db.exec('BEGIN IMMEDIATE');try{const value=await work();db.exec('COMMIT');return value}catch(error){db.exec('ROLLBACK');throw error}});
+ pending=run.catch(()=>{});return run;
 };
 }
