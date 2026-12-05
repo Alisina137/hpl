@@ -2,6 +2,7 @@ import {tr,language,isRTL,formatKabul,formatNumber,localizedFieldValue,localized
 import React,{createContext,useContext} from 'react';
 import {Text as NativeText,TextInput as NativeInput,StyleSheet} from 'react-native';
 import {useFonts} from 'expo-font';
+import {compactFontSize} from './src/theme/tokens';
 import {Inter_400Regular} from '@expo-google-fonts/inter/400Regular';
 import {Inter_500Medium} from '@expo-google-fonts/inter/500Medium';
 import {Inter_600SemiBold} from '@expo-google-fonts/inter/600SemiBold';
@@ -23,6 +24,8 @@ const families={en:'Inter',fa:'Vazirmatn',ps:'NotoSansArabic'};
 const availableWeights={400:'Regular',500:'Medium',600:'SemiBold',700:'Bold',800:'ExtraBold'};
 const FontContext=createContext({lang:'en',ready:false});
 const WeightContext=createContext(400);
+// Nested text without an explicit size inherits the compacted parent size.
+const TextNestingContext=createContext(false);
 const arabic=/[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/u;
 const pashto=/[ټځڅډړږښڼګېۍ]/u;
 function plainText(value){if(typeof value==='string'||typeof value==='number')return String(value);if(Array.isArray(value))return value.map(plainText).join('');if(React.isValidElement(value))return plainText(value.props.children);return ''}
@@ -42,9 +45,11 @@ export function useAppFonts(){return useFonts(assets)}
 export function TypographyProvider({lang,ready,children}){return <FontContext.Provider value={{lang,ready}}>{children}</FontContext.Provider>}
 export function Text({style,children,ltr=false,...props}){
  const {lang,ready}=useContext(FontContext),inherited=useContext(WeightContext),flat=StyleSheet.flatten(style)||{},weight=weightOf(flat.fontWeight,inherited);
- return <WeightContext.Provider value={weight}><NativeText {...props} style={[style,typography(ready,ltr?'en':lang,plainText(children),weight,flat),ltr?{writingDirection:'ltr',textAlign:'left'}:isRTL(lang)?{writingDirection:'rtl',textAlign:flat.textAlign||'right'}:null]}>{children}</NativeText></WeightContext.Provider>
+ const nested=useContext(TextNestingContext),fontSize=flat.fontSize??(nested?undefined:14),compact=fontSize===undefined?null:{fontSize:compactFontSize(fontSize)};
+ return <WeightContext.Provider value={weight}><TextNestingContext.Provider value={true}><NativeText {...props} style={[style,compact,typography(ready,ltr?'en':lang,plainText(children),weight,{...flat,...compact}),ltr?{writingDirection:'ltr',textAlign:'left'}:isRTL(lang)?{writingDirection:'rtl',textAlign:flat.textAlign||'right'}:null]}>{children}</NativeText></TextNestingContext.Provider></WeightContext.Provider>
 }
 export function TextInput({style,value,placeholder,keyboardType,secureTextEntry,passwordField,...props}){
  const {lang,ready}=useContext(FontContext),flat=StyleSheet.flatten(style)||{},weight=weightOf(flat.fontWeight),latin=passwordField||secureTextEntry||['email-address','url','numeric','number-pad','decimal-pad','phone-pad'].includes(keyboardType),content=String(value||placeholder||''),effective=latin?'en':lang;
- return <NativeInput {...props} keyboardType={keyboardType} secureTextEntry={secureTextEntry} value={value} placeholder={placeholder} style={[{fontSize:16},style,typography(ready,effective,latin?'':content,weight,flat),latin?{textAlign:'left',writingDirection:'ltr'}:isRTL(lang)?{textAlign:'right',writingDirection:'rtl'}:null]}/>
+ const compact={fontSize:compactFontSize(flat.fontSize??16)};
+ return <NativeInput {...props} keyboardType={keyboardType} secureTextEntry={secureTextEntry} value={value} placeholder={placeholder} style={[style,compact,typography(ready,effective,latin?'':content,weight,{...flat,...compact}),latin?{textAlign:'left',writingDirection:'ltr'}:isRTL(lang)?{textAlign:'right',writingDirection:'rtl'}:null]}/>
 }

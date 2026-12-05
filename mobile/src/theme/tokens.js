@@ -20,3 +20,9 @@ export const tones=Object.freeze({
  danger:Object.freeze({background:'#fce8e6',foreground:'#a43d31'}),
  archived:Object.freeze({background:'#e9e9e9',foreground:'#545454'})
 });
+
+// Compact rendered typography; preserve small labels and OS font scaling.
+export function compactFontSize(value){
+ if(typeof value!=='number'||!Number.isFinite(value)||value<=12)return value;
+ return Math.max(12,Math.round(value*0.88));
+}
