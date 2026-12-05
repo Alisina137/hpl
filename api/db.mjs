@@ -53,13 +53,13 @@ if(!columns.includes('must_change_password'))db.exec('ALTER TABLE users ADD COLU
 if(!columns.includes('account_version'))db.exec('ALTER TABLE users ADD COLUMN account_version INTEGER NOT NULL DEFAULT 1');
 if(!columns.includes('last_login_at'))db.exec('ALTER TABLE users ADD COLUMN last_login_at TEXT');
 if(!columns.includes('locale'))db.exec("ALTER TABLE users ADD COLUMN locale TEXT NOT NULL DEFAULT 'en'");
-if(!db.prepare('SELECT id FROM users LIMIT 1').get() && process.env.SEED_DEMO!=='false'){
+if(!db.prepare('SELECT id FROM users LIMIT 1').get() && seedDemo){
  const password=process.env.DEMO_PASSWORD||'DemoPass2026!';
  const insert=db.prepare('INSERT INTO users(name,email,password_hash,role,module) VALUES(?,?,?,?,?)');
  insert.run('Demo Admin','admin@demo.local',bcrypt.hashSync(password,12),'admin',null);
  for(const key of keys) insert.run(`${key[0].toUpperCase()+key.slice(1)} Employee`,`${key}@demo.local`,bcrypt.hashSync(password,12),'employee',key);
  const record=db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)');
- const examples={operations:[['OPS-100','Kabul field visit',{location:'Sharenaw, Kabul',contact:'Site coordinator',priority:'High'}]],logistics:[['SHP-200','Medical supplies delivery',{origin:'Kabul',destination:'Herat',driver:'Unassigned'}]],recruitment:[['APP-300','Sample Candidate',{position:'Software Engineer',contact:'sample@example.test',source:'Career page'}]],inventory:[['AST-400','Laptop 014',{serial:'SN-DEMO-014',location:'Kabul office',holder:'Unassigned'}]],support:[['CASE-500','Website access request',{contact:'sample@example.test',channel:'Email',description:'Cannot open account page'}]]};
+ const examples={operations:[['OPS-100','Kabul field visit',{location:'Sharenaw, Kabul',contact:'Site coordinator',priority:'High',description:'Fictitious site inspection',planned_date:'2026-12-05'}]],logistics:[['SHP-200','Medical supplies delivery',{origin:'Kabul',destination:'Herat',driver:'Unassigned'}]],recruitment:[['APP-300','Sample Candidate',{position:'Software Engineer',contact:'sample@example.test',source:'Career page'}]],inventory:[['AST-400','Laptop 014',{serial:'SN-DEMO-014',location:'Kabul office',holder:'Unassigned'}]],support:[['CASE-500','Website access request',{contact:'sample@example.test',channel:'Email',description:'Cannot open account page'}]]};
  for(const [module,rows] of Object.entries(examples))for(const [key,name,payload] of rows)record.run(module,key,name,JSON.stringify(payload),modules[module].statuses[0]);
 }
 let pending=Promise.resolve();

@@ -1,0 +1,5 @@
+external_key,name,channel,description,contact,priority,status
+DEMO-CASE-201,Sample access request,Email,Fictitious issue,contact@example.test,Normal,Open
+DEMO-CASE-201,Sample access request revised,Email,Fictitious revised issue,contact@example.test,Normal,Open
+DEMO-CASE-202,Sample help request,Phone,Fictitious question,contact@example.test,Low,Open
+DEMO-CASE-ERR,Invalid example,Unknown,Fictitious invalid channel,contact@example.test,Normal,Open

@@ -1,0 +1,5 @@
+external_key,name,serial,location,acquisition_date,status
+DEMO-AST-201,Sample laptop,DEMO-SERIAL-201,Kabul,2026-12-05,Available
+DEMO-AST-201,Sample laptop revised,DEMO-SERIAL-201,Kabul,2026-12-05,Available
+DEMO-AST-202,Sample printer,DEMO-SERIAL-202,Herat,2026-12-06,Available
+DEMO-AST-ERR,Invalid example,,Kabul,2026-12-05,Available

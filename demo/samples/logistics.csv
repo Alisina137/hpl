@@ -1,0 +1,5 @@
+external_key,name,origin,destination,driver,expected_date,status
+DEMO-SHP-201,Sample delivery,Kabul,Herat,Demo driver,2026-12-05,Pending
+DEMO-SHP-201,Sample delivery revised,Kabul,Herat,Demo driver,2026-12-05,Pending
+DEMO-SHP-202,Sample equipment shipment,Kabul,Ghazni,Demo driver,2026-12-06,Pending
+DEMO-SHP-ERR,Invalid example,Kabul,,Demo driver,2026-12-05,Pending

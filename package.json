@@ -6,6 +6,7 @@
   },
   "scripts": {
     "dev:api": "node api/server.mjs",
+    "demo:local": "node scripts/demo-local.mjs",
     "dev:web": "vite --config web/vite.config.js",
     "dev:mobile": "npm --prefix mobile start",
     "build:web": "vite build --config web/vite.config.js",

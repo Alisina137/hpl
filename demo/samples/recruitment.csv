@@ -1,0 +1,5 @@
+external_key,name,position,contact,interview_date,status
+DEMO-APP-201,Sample candidate A,Assistant,candidate-a@example.test,2026-12-05,New
+DEMO-APP-201,Sample candidate A revised,Assistant,candidate-a@example.test,2026-12-05,New
+DEMO-APP-202,Sample candidate B,Coordinator,candidate-b@example.test,2026-12-06,New
+DEMO-APP-ERR,Invalid example,,invalid@example.test,2026-12-05,New

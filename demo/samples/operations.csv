@@ -1,0 +1,5 @@
+external_key,name,location,description,priority,planned_date,status
+DEMO-OPS-201,Sample site inspection,Kabul,Fictitious inspection,High,2026-12-05,Open
+DEMO-OPS-201,Sample site inspection revised,Kabul,Fictitious revised inspection,Normal,2026-12-05,Open
+DEMO-OPS-202,Sample equipment survey,Herat,Fictitious survey,Low,2026-12-06,Open
+DEMO-OPS-ERR,Invalid example,,Missing location,High,2026-12-05,Open
