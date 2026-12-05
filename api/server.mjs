@@ -5,6 +5,8 @@ import {db} from './db.mjs';
 import {modules,keys,statusChoices,requiresReason,normalizeSerial} from './modules.mjs';
 import {validateRow} from './importer.mjs';
 import {buildImportPlan,publicPreview} from './import-preview.mjs';
+import {recordFilters} from './record-filters.mjs';
+import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs';
 const app=express();app.disable('x-powered-by');app.use(express.json({limit:'1mb'}));
 const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en'});
 const hash=t=>createHash('sha256').update(t).digest('hex');
@@ -101,22 +103,10 @@ function recordView(row,module,role){
  return {...row,version:Number(row.version),payload:JSON.parse(row.payload),allowed_statuses:allowed,reason_statuses:allowed.filter(next=>requiresReason(module,row.status,next))};
 }
 app.get('/api/:module/records',async(req,res)=>{
- const q=String(req.query.q||'').slice(0,100), status=String(req.query.status||'');
- if(status&&!modules[req.params.module].statuses.includes(status))return fail(res,400,'Invalid status');
- const page=Math.min(1000,Math.max(1,Number.parseInt(req.query.page,10)||1));
- const args=[req.params.module,`%${q.replace(/[\\%_]/g,'\\$&')}%`,`%${q.replace(/[\\%_]/g,'\\$&')}%`,status,status];
- const assignment=String(req.query.assignment||'all');
- if(!['all','mine','unassigned'].includes(assignment))return fail(res,400,'Invalid assignment filter');
- let filter="module=? AND (name LIKE ? ESCAPE '\\' OR external_key LIKE ? ESCAPE '\\') AND (?='' OR status=?)";
- const archive=String(req.query.archive||'active');
- if(!['active','archived','all'].includes(archive))return fail(res,400,'Invalid archive filter');
- if(req.user.role==='employee'&&archive!=='active')return fail(res,403,'Archive access requires a manager');
- if(archive==='active')filter+=' AND archived_at IS NULL';
- if(archive==='archived')filter+=' AND archived_at IS NOT NULL';
- if(assignment==='mine'){filter+=' AND assigned_to=?';args.push(req.user.id)}
- if(assignment==='unassigned')filter+=' AND assigned_to IS NULL';
- const total=Number((await db.prepare(`SELECT count(*) count FROM records WHERE ${filter}`).get(...args)).count);
- const records=(await db.prepare(`SELECT * FROM records WHERE ${filter} ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?`).all(...args,(page-1)*20)).map(r=>recordView(r,req.params.module,req.user.role));
+ let selection;try{selection=recordFilters(req.params.module,req.query,req.user)}catch(e){return fail(res,e.httpStatus||400,e.message)}
+ const {where,args}=selection,page=Math.min(1000,Math.max(1,Number.parseInt(req.query.page,10)||1));
+ const total=Number((await db.prepare('SELECT count(*) count FROM records WHERE '+where).get(...args)).count);
+ const records=(await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?').all(...args,(page-1)*20)).map(r=>recordView(r,req.params.module,req.user.role));
  res.json({records,total,page});
 });
 app.get('/api/:module/records/:id',async(req,res)=>{
@@ -312,10 +302,6 @@ app.get('/api/:module/import/history/:id',async(req,res)=>{
  // Do not disclose confirmation tokens or request hashes to other managers.
  const {jobId,...result}=importResult(row);res.json(result);
 });
-function safeReportCell(value){
- let str=String(value??'');if(/^[\s\uFEFF]*[=+\-@]/.test(str)||/^[\t\r\n]/.test(str))str="'"+str;
- return '"'+str.replaceAll('"','""')+'"';
-}
 app.get('/api/:module/import/history/:id/report',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
  const row=await scopedImport(req);if(!row)return fail(res,404,'Import job not found');
@@ -323,17 +309,49 @@ app.get('/api/:module/import/history/:id/report',async(req,res)=>{
  const rows=full?JSON.parse(row.row_report):JSON.parse(row.errors).map(e=>({line:e.line,action:'rejected',message:e.message}));
  const header=['report_type','line','external_key','name','action','duplicate','message'];
  const reportType=full?'full_row_report':'legacy_errors_only';
- const csv=[header.join(','),...rows.map(r=>header.map(key=>safeReportCell(key==='report_type'?reportType:r[key])).join(','))].join('\r\n');
+ const csv=[header.join(','),...rows.map(r=>header.map(key=>safeCsvCell(key==='report_type'?reportType:r[key])).join(','))].join('\r\n');
  res.set('Cache-Control','no-store').set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+req.params.module+'-import-'+row.id+(full?'':'-legacy-errors')+'.csv"').send('\uFEFF'+csv);
+});
+const EXPORT_LIMIT=10000;
+function exportSelection(req){
+ return {...recordFilters(req.params.module,req.query,req.user),...exportOptions(req.params.module,req.query)};
+}
+async function exportPeople(module){
+ const rows=await db.prepare('SELECT id,name FROM users WHERE module=?').all(module);
+ return new Map(rows.map(r=>[String(r.id),r.name]));
+}
+app.get('/api/:module/export/preview',async(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ let selection;try{selection=exportSelection(req)}catch(e){return fail(res,e.httpStatus||400,e.message)}
+ const {where,args,filters,fields,format,bom}=selection;
+ const total=Number((await db.prepare('SELECT count(*) count FROM records WHERE '+where).get(...args)).count);
+ const rows=await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 10').all(...args);
+ const people=format==='report'?await exportPeople(req.params.module):new Map();
+ const sample=rows.map(r=>{const row=exportRow(r,people);return Object.fromEntries(fields.map(key=>[key,row[key]??'']))});
+ res.set('Cache-Control','no-store').json({total,limit:EXPORT_LIMIT,fields,filters,format,bom,sample});
+});
+app.get('/api/:module/export/history',async(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ const module=req.params.module,page=Math.min(100000,Math.max(1,Number.parseInt(req.query.page,10)||1));
+ const total=Number((await db.prepare("SELECT count(*) count FROM audit WHERE module=? AND action LIKE 'export records — %'").get(module)).count);
+ const rows=await db.prepare("SELECT audit.id,audit.action,audit.created_at,users.name AS actor FROM audit JOIN users ON users.id=audit.actor_id WHERE audit.module=? AND audit.action LIKE 'export records — %' ORDER BY audit.id DESC LIMIT 20 OFFSET ?").all(module,(page-1)*20);
+ const events=rows.map(row=>{const {action,...event}=row;return {...event,...JSON.parse(action.slice('export records — '.length))}});
+ res.set('Cache-Control','no-store').json({events,total,page,pageSize:20});
 });
 app.get('/api/:module/export',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
- const fields=['external_key','name',...modules[req.params.module].fields.map(([key])=>key).filter(k=>k!=='name'),'status','archived_at','version'];
- const encode=s=>'"'+String(s??'').replaceAll('"','""')+'"';
- const archive=String(req.query.archive||'active');if(!['active','archived','all'].includes(archive))return fail(res,400,'Invalid archive filter');
- const rows=await db.prepare('SELECT * FROM records WHERE module=?'+(archive==='active'?' AND archived_at IS NULL':archive==='archived'?' AND archived_at IS NOT NULL':'')+' ORDER BY id').all(req.params.module);
- const csv=[fields.join(','),...rows.map(r=>{const payload=JSON.parse(r.payload);return fields.map(k=>encode(k in r?r[k]:payload[k])).join(',')})].join('\r\n');
- res.set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition',`attachment; filename="${req.params.module}.csv"`).send(csv);
+ let selection;try{selection=exportSelection(req)}catch(e){return fail(res,e.httpStatus||400,e.message)}
+ const {where,args,filters,fields,format,bom}=selection,module=req.params.module;
+ const records=await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT ?').all(...args,EXPORT_LIMIT+1);
+ if(records.length>EXPORT_LIMIT)return fail(res,413,'Export exceeds 10,000 records. Narrow your filters and try again.');
+ const people=format==='report'?await exportPeople(module):new Map();
+ const csv=serializeCsv(fields,records.map(r=>exportRow(r,people)),{bom});
+ // Audit only generated files, never previews. Store filter metadata, not row contents
+ // or potentially sensitive free-text search values.
+ const details={count:records.length,format,archive:filters.archive,status:filters.status,assignment:filters.assignment,searchApplied:!!filters.q,bom};
+ await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,null,req.user.id,'export records — '+JSON.stringify(details));
+ const date=new Date().toISOString().slice(0,10);
+ res.set('Cache-Control','no-store').set('X-Export-Count',String(records.length)).set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+module+'-'+format+'-'+date+'.csv"').send(csv);
 });
 app.use((err,_req,res,_next)=>{console.error(err);fail(res,500,'Unexpected server error')});
 if(process.env.NODE_ENV!=='test')app.listen(Number(process.env.PORT||4000),'0.0.0.0',()=>console.log('API listening on port '+(process.env.PORT||4000)));

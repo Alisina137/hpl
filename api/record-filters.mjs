@@ -1,0 +1,18 @@
+import {modules} from './modules.mjs';
+export function recordFilters(module,query,user){
+ if(!Object.hasOwn(modules,module))throw Error('Unknown workspace');
+ const q=String(query.q||'').slice(0,100),status=String(query.status||''),assignment=String(query.assignment||'all'),archive=String(query.archive||'active');
+ if(status&&!modules[module].statuses.includes(status))throw Error('Invalid status');
+ if(!['all','mine','unassigned','assigned'].includes(assignment))throw Error('Invalid assignment filter');
+ if(!['active','archived','all'].includes(archive))throw Error('Invalid archive filter');
+ if(user.role==='employee'&&archive!=='active')throw Object.assign(Error('Archive access requires a manager'),{httpStatus:403});
+ const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%';
+ const args=[module,pattern,pattern,status,status];
+ let where="module=? AND (name LIKE ? ESCAPE '\\' OR external_key LIKE ? ESCAPE '\\') AND (?='' OR status=?)";
+ if(archive==='active')where+=' AND archived_at IS NULL';
+ if(archive==='archived')where+=' AND archived_at IS NOT NULL';
+ if(assignment==='mine'){where+=' AND assigned_to=?';args.push(user.id)}
+ if(assignment==='unassigned')where+=' AND assigned_to IS NULL';
+ if(assignment==='assigned')where+=' AND assigned_to IS NOT NULL';
+ return {where,args,filters:{q,status,assignment,archive}};
+}

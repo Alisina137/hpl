@@ -1,3 +1,4 @@
+import {parseCSV} from './importer.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 const dir=mkdtempSync(join(tmpdir(),'fieldops-test-'));const port=44100+Math.floor(Math.random()*1000);
 const child=spawn(process.execPath,['api/server.mjs'],{cwd:process.cwd(),env:{...process.env,DB_PATH:join(dir,'db.sqlite'),PORT:String(port)},stdio:'ignore'});
@@ -112,6 +113,7 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
   const reviewed=await api(route,managerToken);assert.equal(reviewed.data.status,next);assert.equal(reviewed.data.payload.field_note,'Mobile acceptance note');assert.ok(reviewed.data.history.some(e=>e.action==='assigned'));assert.ok(reviewed.data.history.some(e=>e.action==='field note updated'));
   assert.equal((await api(route,managerToken,'PATCH',{version,name:'Stale edit'})).status,409);
   const other=module==='operations'?'logistics':'operations';assert.equal((await api('/'+other+'/records',managerToken)).status,403);assert.equal((await api('/'+other+'/records',employeeToken)).status,403);
+  const managerExport=await api('/'+module+'/export/preview?q='+key+'&assignment=assigned',managerToken);assert.equal(managerExport.status,200);assert.equal(managerExport.data.total,1);assert.equal((await api('/'+other+'/export/preview',managerToken)).status,403);
   const unassigned=await api(route+'/assign',managerToken,'PATCH',{version:updated.data.version,userId:null});assert.equal(unassigned.status,200);
   assert.equal((await api(route,employeeToken,'PATCH',{version:updated.data.version,field_note:'Unauthorized'})).status,403);
   const archived=await api(route+'/archive',managerToken,'POST',{version:unassigned.data.version,reason:'Acceptance complete'});assert.equal(archived.status,200);
@@ -122,6 +124,28 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  for(let n=0;n<21;n++)assert.equal((await api('/support/records',admin,'POST',{external_key:'PAGE-'+n,name:'Pagination fixture',channel:'Email',description:'Test'})).status,201);
  const page1=await api('/support/records?q=PAGE-&status=Open&page=1',admin),page2=await api('/support/records?q=PAGE-&status=Open&page=2',admin);
  assert.equal(page1.data.total,21);assert.equal(page1.data.records.length,20);assert.equal(page2.data.records.length,1);assert.ok(!page1.data.records.some(r=>r.id===page2.data.records[0].id));
+ // Phase 3C: filtered exports use the same scope and filters as record lists.
+ const exportQuery='q=PAGE-&status=Open&archive=active&assignment=unassigned&format=import&bom=0';
+ const beforeExports=await api('/support/export/history',admin);assert.equal(beforeExports.data.total,0);
+ const exportPreview=await api('/support/export/preview?'+exportQuery,admin);assert.equal(exportPreview.status,200);assert.equal(exportPreview.data.total,21);assert.equal(exportPreview.data.sample.length,10);assert.ok(!exportPreview.data.fields.includes('version'));
+ assert.equal((await api('/support/export/history',admin)).data.total,0);
+ const fetchCsv=async(path,token)=>fetch('http://127.0.0.1:'+port+'/api'+path,{headers:{Authorization:'Bearer '+token}});
+ const exported=await fetchCsv('/support/export?'+exportQuery,admin);assert.equal(exported.status,200);assert.equal(exported.headers.get('x-export-count'),'21');
+ const csvOutput=parseCSV(await exported.text());assert.equal(csvOutput.rows.length,21);assert.deepEqual(csvOutput.headers,exportPreview.data.fields);
+ const exportedHistory=await api('/support/export/history',admin);assert.equal(exportedHistory.data.total,1);assert.equal(exportedHistory.data.events[0].count,21);assert.equal(exportedHistory.data.events[0].searchApplied,true);
+ assert.equal((await api('/support/export/preview?archive=invalid',admin)).status,400);
+ assert.equal((await api('/support/export/preview?format=invalid',admin)).status,400);
+ assert.equal((await api('/support/export/preview?status=Delivered',admin)).status,400);
+ assert.equal((await api('/logistics/export/preview',logistics)).status,403);assert.equal((await fetchCsv('/logistics/export',logistics)).status,403);assert.equal((await api('/logistics/export/history',logistics)).status,403);
+ const dangerous=await api('/support/records',admin,'POST',{external_key:'EXPORT-SAFE',name:'=1+1',channel:'Email',description:'سلام، "کابل"'});assert.equal(dangerous.status,201);
+ const formulaExport=await fetchCsv('/support/export?q=EXPORT-SAFE&format=report',admin);assert.equal(formulaExport.status,200);
+ const formulaParsed=parseCSV(await formulaExport.text());assert.equal(formulaParsed.rows[0].values[formulaParsed.headers.indexOf('name')],"'=1+1");assert.equal(formulaParsed.rows[0].values[formulaParsed.headers.indexOf('description')],'سلام، "کابل"');
+ assert.ok(formulaParsed.headers.includes('version'));assert.ok(formulaParsed.headers.includes('assigned_employee'));
+ const archiveResult=await api('/support/records/'+dangerous.data.id+'/archive',admin,'POST',{version:1,reason:'Export test'});assert.equal(archiveResult.status,200);
+ assert.equal((await api('/support/export/preview?q=EXPORT-SAFE',admin)).data.total,0);
+ assert.equal((await api('/support/export/preview?q=EXPORT-SAFE&archive=archived',admin)).data.total,1);
+ assert.equal((await api('/support/export/preview?q=EXPORT-SAFE&archive=all',admin)).data.total,1);
+ const emptyExport=await fetchCsv('/support/export?q=NO-MATCH-FIXTURE&format=import',admin);assert.equal(emptyExport.status,200);assert.equal(parseCSV(await emptyExport.text()).rows.length,0);
  const created=await api('/users',admin,'POST',{name:'New Operations Employee',email:'new-ops@example.test',password:'TemporaryPass2026!',role:'employee',module:'operations'});
  assert.equal(created.status,201);assert.equal(created.data.must_change_password,true);
  const first=await api('/login',null,'POST',{email:'new-ops@example.test',password:'TemporaryPass2026!',field:'operations'});
