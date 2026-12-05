@@ -158,3 +158,6 @@
 
 ### Phase 6C profile enhancement
 - Rebuilt mobile profile into account identity summary, role-scoped navigation shortcuts, expandable administrator-managed details, language preferences, password validation and session controls. Added pull-to-refresh, retry, sign-out confirmation, stale session warning, localized English/Dari/Pashto and no new dependencies. No identity editing or session device metadata is implied by the existing API. Native runtime unchanged; device acceptance pending.
+
+### Phase 6D — Department record lists
+- Introduced mobile-only scoped list endpoint with stable sort, assignment, department-specific field filter, searchable card fields, dashboard metric intersection and bounded pagination. Normal unfiltered pages use SQL LIMIT/OFFSET; text/field/metric search currently scans matching scoped rows in memory before pagination. Existing web endpoints untouched. Virtualized native FlatList with department cards, filters, clear/reset, pagination and retry. No schema or native dependency change. Render backend deployment is required before publishing mobile update; device and CI verification pending.

@@ -8,3 +8,8 @@ export async function requestApi(server,path,method='GET',body,credential=''){
 export function recordListPath(module,{search='',status='',tab='records',page=1,metric=''}={}){
  return '/'+module+(metric?'/dashboard-records?metric='+encodeURIComponent(metric)+'&q=':'/records?q=')+encodeURIComponent(search)+'&status='+encodeURIComponent(status)+'&assignment='+(tab==='mine'?'mine':'all')+'&page='+page;
 }
+
+// Phase 6D uses an opt-in mobile endpoint, leaving legacy/web list contracts intact.
+export function mobileRecordListPath(module,{search='',status='',assignment='all',page=1,metric='',sort='recent',fieldValue=''}={}){
+ const params={q:search,status,assignment,page,metric,sort,fieldValue};return '/'+module+'/mobile-records?'+Object.entries(params).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+}

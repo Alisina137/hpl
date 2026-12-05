@@ -9,6 +9,7 @@ import {modules,keys,statusChoices,requiresReason,normalizeSerial} from './modul
 import {validateRow} from './importer.mjs';
 import {buildImportPlan,publicPreview} from './import-preview.mjs';
 import {recordFilters} from './record-filters.mjs';
+import {mobileRecordQuery,filterMobileRows} from './mobile-records.mjs';
 import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs';
 import {auditKinds,kindSQL,diff,recordChanges,accountChanges,appendAudit,auditView,auditDate} from './audit.mjs';
 const app=express();app.disable('x-powered-by');
@@ -319,6 +320,22 @@ function recordView(row,module,role){
  const allowed=row.archived_at?[]:statusChoices(module,row.status,role);
  return {...row,version:Number(row.version),payload:JSON.parse(row.payload),allowed_statuses:allowed,reason_statuses:allowed.filter(next=>requiresReason(module,row.status,next))};
 }
+// Mobile-only extended search/filter/sort. Existing web endpoints remain unchanged.
+app.get('/api/:module/mobile-records',async(req,res)=>{
+ const module=req.params.module;let q;
+ try{q=mobileRecordQuery(module,req.query,req.user)}catch(e){return fail(res,e.httpStatus||400,e.message)}
+ const day=kabulDay(),offset=(q.page-1)*20;
+ let total,rows;
+ if(q.scan){
+  const scoped=await db.prepare('SELECT * FROM records WHERE '+q.where+' ORDER BY '+q.order).all(...q.args);
+  const matches=filterMobileRows(module,scoped,q,day);total=matches.length;rows=matches.slice(offset,offset+20);
+ }else{
+  total=Number((await db.prepare('SELECT count(*) count FROM records WHERE '+q.where).get(...q.args)).count);
+  rows=await db.prepare('SELECT * FROM records WHERE '+q.where+' ORDER BY '+q.order+' LIMIT 20 OFFSET ?').all(...q.args,offset);
+ }
+ res.set('Cache-Control','no-store').json({records:rows.map(r=>recordView(r,module,req.user.role)),total,page:q.page,pageSize:20,day});
+});
+
 app.get('/api/:module/records',async(req,res)=>{
  let selection;try{selection=recordFilters(req.params.module,req.query,req.user)}catch(e){return fail(res,e.httpStatus||400,e.message)}
  const {where,args}=selection,page=Math.min(1000,Math.max(1,Number.parseInt(req.query.page,10)||1));
