@@ -40,6 +40,8 @@ On the Android emulator, the initial mobile API address `http://10.0.2.2:4000` p
 
 These credentials are **for local demonstration only**. The database is seeded only when empty. The admin can add manager and employee accounts and deactivate accounts. Change credentials before sharing a deployed instance. Set `SEED_DEMO=false` and provision accounts with a separate trusted setup procedure before production use; this demo does not include production account provisioning.
 
+Accounts created by an admin or manager must change their temporary password at first sign-in. Administrators can reset passwords; a reset revokes existing sessions and requires another password change. The sign-in screens offer English, Dari and Pashto; language preference is saved on the account. The rest of the workspace translations and full RTL polish are still in progress.
+
 ## Interview demonstration
 
 1. Sign in as admin. Switch between all five workspaces and show each record list.

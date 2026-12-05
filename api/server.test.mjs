@@ -20,4 +20,18 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api(`/logistics/records/${id}`,logistics,'PATCH',{status:'Delivered'})).status,200);
  assert.equal((await api('/users/'+user.id,admin,'PATCH',{active:false})).status,200);
  assert.equal((await api('/logistics/records',logistics)).status,401);
+ const created=await api('/users',admin,'POST',{name:'New Operations Employee',email:'new-ops@example.test',password:'TemporaryPass2026!',role:'employee',module:'operations'});
+ assert.equal(created.status,201);assert.equal(created.data.must_change_password,true);
+ const first=await api('/login',null,'POST',{email:'new-ops@example.test',password:'TemporaryPass2026!',field:'operations'});
+ const provisional=first.data.token;
+ assert.equal((await api('/operations/records',provisional)).status,403);
+ assert.equal((await api('/me',provisional)).data.user.must_change_password,true);
+ assert.equal((await api('/me/locale',provisional,'PATCH',{locale:'fa'})).data.user.locale,'fa');
+ assert.equal((await api('/change-password',provisional,'POST',{currentPassword:'wrong',newPassword:'MyNewPassword2026!'})).status,400);
+ const changed=await api('/change-password',provisional,'POST',{currentPassword:'TemporaryPass2026!',newPassword:'MyNewPassword2026!'});
+ assert.equal(changed.status,200);assert.equal(changed.data.user.must_change_password,false);
+ assert.equal((await api('/operations/records',provisional)).status,200);
+ assert.equal((await api('/login',null,'POST',{email:'new-ops@example.test',password:'TemporaryPass2026!'})).status,401);
+ assert.equal((await api('/users/'+created.data.id,admin,'PATCH',{password:'AnotherTempPassword2026!'})).status,200);
+ assert.equal((await api('/operations/records',provisional)).status,401);
 });

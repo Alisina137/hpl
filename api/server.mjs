@@ -5,7 +5,7 @@ import {db} from './db.mjs';
 import {modules,keys} from './modules.mjs';
 import {parseCSV,validateRow} from './importer.mjs';
 const app=express();app.disable('x-powered-by');app.use(express.json({limit:'1mb'}));
-const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active});
+const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en'});
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const fail=(res,code,message)=>res.status(code).json({error:message});
 app.post('/api/login',(req,res)=>{
@@ -30,6 +30,25 @@ app.get('/api/health',(_req,res)=>res.json({ok:true,revision:process.env.RENDER_
 app.use('/api',auth);
 app.get('/api/me',(req,res)=>res.json({user:publicUser(req.user),modules:req.user.role==='admin'?keys:[req.user.module]}));
 app.post('/api/logout',(req,res)=>{db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.token));res.json({ok:true})});
+app.post('/api/change-password',(req,res)=>{
+ const current=String(req.body?.currentPassword||''),replacement=String(req.body?.newPassword||'');
+ if(!bcrypt.compareSync(current,req.user.password_hash))return fail(res,400,'Current password is incorrect');
+ if(replacement.length<10||replacement.length>128)return fail(res,400,'New password must contain 10–128 characters');
+ if(current===replacement)return fail(res,400,'Choose a different password');
+ db.exec('BEGIN IMMEDIATE');
+ try{
+  db.prepare('UPDATE users SET password_hash=?,must_change_password=0 WHERE id=?').run(bcrypt.hashSync(replacement,12),req.user.id);
+  db.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').run(req.user.id,hash(req.token));
+  db.exec('COMMIT');
+ }catch(e){db.exec('ROLLBACK');throw e}
+ res.json({user:publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id))});
+});
+app.patch('/api/me/locale',(req,res)=>{
+ if(!['en','fa','ps'].includes(req.body?.locale))return fail(res,400,'Unsupported language');
+ db.prepare('UPDATE users SET locale=? WHERE id=?').run(req.body.locale,req.user.id);
+ res.json({user:publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id))});
+});
+app.use('/api',(req,res,next)=>req.user.must_change_password?fail(res,403,'Change your temporary password to continue'):next());
 app.get('/api/modules',(req,res)=>res.json(Object.fromEntries(Object.entries(modules).filter(([k])=>req.user.role==='admin'||req.user.module===k))));
 app.get('/api/users',(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
@@ -42,7 +61,7 @@ app.post('/api/users',(req,res)=>{
  if(!String(name||'').trim()||!/^\S+@\S+\.\S+$/.test(email||'')||String(password||'').length<10)return fail(res,400,'Name, valid email, and password of at least 10 characters required');
  if(!['admin','manager','employee'].includes(role)||role==='admin'&&req.user.role!=='admin'||!modules[module]&&role!=='admin')return fail(res,400,'Invalid role or workspace');
  if(req.user.role==='manager'&&(role!=='employee'||module!==req.user.module))return fail(res,403,'Managers can only add employees to their workspace');
- try{let result=db.prepare('INSERT INTO users(name,email,password_hash,role,module) VALUES(?,?,?,?,?)').run(name.trim(),email.trim().toLowerCase(),bcrypt.hashSync(password,12),role,role==='admin'?null:module);res.status(201).json(publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(result.lastInsertRowid)))}catch(e){if(e.code?.startsWith('SQLITE_CONSTRAINT'))return fail(res,409,'Email already exists');throw e}
+ try{let result=db.prepare('INSERT INTO users(name,email,password_hash,role,module,must_change_password) VALUES(?,?,?,?,?,1)').run(name.trim(),email.trim().toLowerCase(),bcrypt.hashSync(password,12),role,role==='admin'?null:module);res.status(201).json(publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(result.lastInsertRowid)))}catch(e){if(e.code?.startsWith('SQLITE_CONSTRAINT'))return fail(res,409,'Email already exists');throw e}
 });
 app.patch('/api/users/:id',(req,res)=>{
  if(req.user.role!=='admin')return fail(res,403,'Admin access required');
@@ -50,8 +69,8 @@ app.patch('/api/users/:id',(req,res)=>{
  if(!target)return fail(res,404,'User not found');
  if(target.id===req.user.id)return fail(res,400,'Cannot change your own account here');
  const {active,password}=req.body||{};
- if(typeof active==='boolean')db.prepare('UPDATE users SET active=? WHERE id=?').run(active?1:0,target.id);
- if(password!==undefined){if(String(password).length<10)return fail(res,400,'Password must be at least 10 characters');db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(password,12),target.id)}
+ if(typeof active==='boolean'){db.prepare('UPDATE users SET active=? WHERE id=?').run(active?1:0,target.id);if(!active)db.prepare('DELETE FROM sessions WHERE user_id=?').run(target.id)}
+ if(password!==undefined){if(String(password).length<10)return fail(res,400,'Password must be at least 10 characters');db.prepare('UPDATE users SET password_hash=?,must_change_password=1 WHERE id=?').run(bcrypt.hashSync(password,12),target.id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(target.id)}
  res.json(publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(target.id)));
 });
 app.use('/api/:module',scope);

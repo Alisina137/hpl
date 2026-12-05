@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY, module TEXT NOT NULL,
 CREATE INDEX IF NOT EXISTS records_lookup ON records(module,status,name);
 CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY, module TEXT NOT NULL, actor_id INTEGER NOT NULL REFERENCES users(id), inserted INTEGER NOT NULL, updated INTEGER NOT NULL, rejected INTEGER NOT NULL, errors TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, module TEXT NOT NULL, record_id INTEGER, actor_id INTEGER NOT NULL REFERENCES users(id), action TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
+const columns=db.prepare("PRAGMA table_info(users)").all().map(column=>column.name);
+if(!columns.includes('must_change_password'))db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0');
+if(!columns.includes('locale'))db.exec("ALTER TABLE users ADD COLUMN locale TEXT NOT NULL DEFAULT 'en'");
 if(!db.prepare('SELECT id FROM users LIMIT 1').get() && process.env.SEED_DEMO!=='false'){
  const password=process.env.DEMO_PASSWORD||'DemoPass2026!';
  const insert=db.prepare('INSERT INTO users(name,email,password_hash,role,module) VALUES(?,?,?,?,?)');
