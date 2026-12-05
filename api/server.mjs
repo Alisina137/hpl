@@ -1,0 +1,126 @@
+import express from 'express';
+import bcrypt from 'bcryptjs';
+import {createHash,randomBytes} from 'node:crypto';
+import {db} from './db.mjs';
+import {modules,keys} from './modules.mjs';
+import {parseCSV,validateRow} from './importer.mjs';
+const app=express();app.disable('x-powered-by');app.use(express.json({limit:'1mb'}));
+const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active});
+const hash=t=>createHash('sha256').update(t).digest('hex');
+const fail=(res,code,message)=>res.status(code).json({error:message});
+app.post('/api/login',(req,res)=>{
+ const {email,password,field}=req.body||{};
+ const user=db.prepare('SELECT * FROM users WHERE email=? COLLATE NOCASE').get(String(email||'').trim());
+ if(!user||!user.active||!bcrypt.compareSync(String(password||''),user.password_hash))return fail(res,401,'Invalid credentials');
+ if(field&&user.role!=='admin'&&field!==user.module)return fail(res,403,'This account is not assigned to that workspace');
+ const token=randomBytes(32).toString('hex');db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(token),user.id,Date.now()+7*86400000);
+ res.json({token,user:publicUser(user)});
+});
+function auth(req,res,next){
+ const token=(req.headers.authorization||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+ if(!token)return fail(res,401,'Please sign in');
+ const user=db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1').get(hash(token),Date.now());
+ if(!user)return fail(res,401,'Session expired');req.user=user;req.token=token;next();
+}
+function scope(req,res,next){
+ if(!modules[req.params.module])return fail(res,404,'Unknown workspace');
+ if(req.user.role!=='admin'&&req.user.module!==req.params.module)return fail(res,403,'Workspace access denied');next();
+}
+app.get('/api/health',(_req,res)=>res.json({ok:true,revision:process.env.RENDER_GIT_COMMIT||process.env.SOURCE_COMMIT||'local'}));
+app.use('/api',auth);
+app.get('/api/me',(req,res)=>res.json({user:publicUser(req.user),modules:req.user.role==='admin'?keys:[req.user.module]}));
+app.post('/api/logout',(req,res)=>{db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.token));res.json({ok:true})});
+app.get('/api/modules',(req,res)=>res.json(Object.fromEntries(Object.entries(modules).filter(([k])=>req.user.role==='admin'||req.user.module===k))));
+app.get('/api/users',(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ const users=req.user.role==='admin'?db.prepare('SELECT * FROM users ORDER BY id').all():db.prepare('SELECT * FROM users WHERE module=? ORDER BY id').all(req.user.module);
+ res.json(users.map(publicUser));
+});
+app.post('/api/users',(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ const {name,email,password,role,module}=req.body||{};
+ if(!String(name||'').trim()||!/^\S+@\S+\.\S+$/.test(email||'')||String(password||'').length<10)return fail(res,400,'Name, valid email, and password of at least 10 characters required');
+ if(!['admin','manager','employee'].includes(role)||role==='admin'&&req.user.role!=='admin'||!modules[module]&&role!=='admin')return fail(res,400,'Invalid role or workspace');
+ if(req.user.role==='manager'&&(role!=='employee'||module!==req.user.module))return fail(res,403,'Managers can only add employees to their workspace');
+ try{let result=db.prepare('INSERT INTO users(name,email,password_hash,role,module) VALUES(?,?,?,?,?)').run(name.trim(),email.trim().toLowerCase(),bcrypt.hashSync(password,12),role,role==='admin'?null:module);res.status(201).json(publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(result.lastInsertRowid)))}catch(e){if(e.code?.startsWith('SQLITE_CONSTRAINT'))return fail(res,409,'Email already exists');throw e}
+});
+app.patch('/api/users/:id',(req,res)=>{
+ if(req.user.role!=='admin')return fail(res,403,'Admin access required');
+ const target=db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
+ if(!target)return fail(res,404,'User not found');
+ if(target.id===req.user.id)return fail(res,400,'Cannot change your own account here');
+ const {active,password}=req.body||{};
+ if(typeof active==='boolean')db.prepare('UPDATE users SET active=? WHERE id=?').run(active?1:0,target.id);
+ if(password!==undefined){if(String(password).length<10)return fail(res,400,'Password must be at least 10 characters');db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(password,12),target.id)}
+ res.json(publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(target.id)));
+});
+app.use('/api/:module',scope);
+app.get('/api/:module/summary',(req,res)=>{
+ const rows=db.prepare('SELECT status,COUNT(*) count FROM records WHERE module=? GROUP BY status').all(req.params.module);
+ const last=db.prepare('SELECT * FROM imports WHERE module=? ORDER BY id DESC LIMIT 1').get(req.params.module);
+ res.json({total:rows.reduce((n,r)=>n+r.count,0),byStatus:rows,lastImport:last?{...last,errors:JSON.parse(last.errors)}:null});
+});
+app.get('/api/:module/records',(req,res)=>{
+ const q=String(req.query.q||'').slice(0,100), status=String(req.query.status||'');
+ if(status&&!modules[req.params.module].statuses.includes(status))return fail(res,400,'Invalid status');
+ const page=Math.min(1000,Math.max(1,Number.parseInt(req.query.page,10)||1));
+ const args=[req.params.module,`%${q.replace(/[\\%_]/g,'\\$&')}%`,`%${q.replace(/[\\%_]/g,'\\$&')}%`,status,status];
+ const filter="module=? AND (name LIKE ? ESCAPE '\\' OR external_key LIKE ? ESCAPE '\\') AND (?='' OR status=?)";
+ const total=db.prepare(`SELECT count(*) count FROM records WHERE ${filter}`).get(...args).count;
+ const records=db.prepare(`SELECT * FROM records WHERE ${filter} ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?`).all(...args,(page-1)*20).map(r=>({...r,payload:JSON.parse(r.payload)}));
+ res.json({records,total,page});
+});
+app.post('/api/:module/records',(req,res)=>{
+ const module=req.params.module;let row;
+ try{row=validateRow(module,req.body||{})}catch(e){return fail(res,400,e.message)}
+ if(req.user.role==='employee')return fail(res,403,'Only managers or admins can create records');
+ try{
+  const result=db.prepare('INSERT INTO records(module,external_key,name,payload,status,assigned_to) VALUES(?,?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status,null);
+  db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,result.lastInsertRowid,req.user.id,'created');
+  res.status(201).json({id:Number(result.lastInsertRowid)});
+ }catch(e){if(e.code?.startsWith('SQLITE_CONSTRAINT'))return fail(res,409,'Record key already exists');throw e}
+});
+app.patch('/api/:module/records/:id',(req,res)=>{
+ const module=req.params.module, current=db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,module);
+ if(!current)return fail(res,404,'Record not found');
+ if(req.user.role==='employee'&&current.assigned_to!==req.user.id)return fail(res,403,'Only assigned records can be updated');
+ let row;try{row=validateRow(module,{...JSON.parse(current.payload),...req.body,external_key:current.external_key,name:req.body?.name??current.name,status:req.body?.status??current.status})}catch(e){return fail(res,400,e.message)}
+ db.prepare('UPDATE records SET name=?,payload=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(row.name,JSON.stringify(row.payload),row.status,current.id);
+ db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,'updated');res.json({ok:true});
+});
+app.patch('/api/:module/records/:id/assign',(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ const target=db.prepare('SELECT id FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
+ const user=db.prepare('SELECT id FROM users WHERE id=? AND module=? AND active=1').get(req.body?.userId,req.params.module);
+ if(!target||!user)return fail(res,404,'Record or employee not found in this workspace');
+ db.prepare('UPDATE records SET assigned_to=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(user.id,target.id);
+ db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(req.params.module,target.id,req.user.id,'assigned');res.json({ok:true});
+});
+app.post('/api/:module/import',(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ const module=req.params.module;let rows;
+ try{if(typeof req.body?.csv!=='string'||req.body.csv.length>500000)return fail(res,400,'CSV required (max 500 KB)');rows=parseCSV(req.body.csv);if(rows.length>1000)return fail(res,400,'Maximum 1000 rows per import')}catch(e){return fail(res,400,e.message)}
+ let inserted=0,updated=0,rejected=0;const errors=[];
+ db.exec('BEGIN IMMEDIATE');
+ try{
+  for(let i=0;i<rows.length;i++){
+   let row;try{row=validateRow(module,rows[i])}catch(e){rejected++;errors.push({line:i+2,message:e.message});continue}
+   const previous=db.prepare('SELECT id FROM records WHERE module=? AND external_key=?').get(module,row.external_key);
+   if(previous){db.prepare('UPDATE records SET name=?,payload=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(row.name,JSON.stringify(row.payload),row.status,previous.id);updated++}
+   else{db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status);inserted++}
+  }
+  db.prepare('INSERT INTO imports(module,actor_id,inserted,updated,rejected,errors) VALUES(?,?,?,?,?,?)').run(module,req.user.id,inserted,updated,rejected,JSON.stringify(errors));db.exec('COMMIT');
+ }catch(e){db.exec('ROLLBACK');throw e}
+ res.json({inserted,updated,rejected,errors});
+});
+app.get('/api/:module/export',(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ const fields=['external_key','name',...modules[req.params.module].fields.map(([key])=>key).filter(k=>k!=='name'),'status'];
+ const encode=s=>'"'+String(s??'').replaceAll('"','""')+'"';
+ const rows=db.prepare('SELECT * FROM records WHERE module=? ORDER BY id').all(req.params.module);
+ const csv=[fields.join(','),...rows.map(r=>{const payload=JSON.parse(r.payload);return fields.map(k=>encode(k in r?r[k]:payload[k])).join(',')})].join('\r\n');
+ res.set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition',`attachment; filename="${req.params.module}.csv"`).send(csv);
+});
+app.use((err,_req,res,_next)=>{console.error(err);fail(res,500,'Unexpected server error')});
+if(process.env.NODE_ENV!=='test')app.listen(Number(process.env.PORT||4000),'0.0.0.0',()=>console.log('API listening on port '+(process.env.PORT||4000)));
+export default app;

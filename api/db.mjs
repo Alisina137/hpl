@@ -1,0 +1,24 @@
+import {DatabaseSync} from 'node:sqlite';
+import {mkdirSync} from 'node:fs';
+import {dirname,resolve} from 'node:path';
+import bcrypt from 'bcryptjs';
+import {keys,modules} from './modules.mjs';
+const location=process.env.DB_PATH||'api/data/fieldops.sqlite';
+if(location!==':memory:')mkdirSync(dirname(resolve(location)),{recursive:true});
+export const db=new DatabaseSync(location);
+db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','manager','employee')), module TEXT, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY, module TEXT NOT NULL, external_key TEXT NOT NULL, name TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL, assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(module,external_key));
+CREATE INDEX IF NOT EXISTS records_lookup ON records(module,status,name);
+CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY, module TEXT NOT NULL, actor_id INTEGER NOT NULL REFERENCES users(id), inserted INTEGER NOT NULL, updated INTEGER NOT NULL, rejected INTEGER NOT NULL, errors TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, module TEXT NOT NULL, record_id INTEGER, actor_id INTEGER NOT NULL REFERENCES users(id), action TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
+if(!db.prepare('SELECT id FROM users LIMIT 1').get() && process.env.SEED_DEMO!=='false'){
+ const password=process.env.DEMO_PASSWORD||'DemoPass2026!';
+ const insert=db.prepare('INSERT INTO users(name,email,password_hash,role,module) VALUES(?,?,?,?,?)');
+ insert.run('Demo Admin','admin@demo.local',bcrypt.hashSync(password,12),'admin',null);
+ for(const key of keys) insert.run(`${key[0].toUpperCase()+key.slice(1)} Employee`,`${key}@demo.local`,bcrypt.hashSync(password,12),'employee',key);
+ const record=db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)');
+ const examples={operations:[['OPS-100','Kabul field visit',{location:'Sharenaw, Kabul',contact:'Site coordinator',priority:'High'}]],logistics:[['SHP-200','Medical supplies delivery',{origin:'Kabul',destination:'Herat',driver:'Unassigned'}]],recruitment:[['APP-300','Sample Candidate',{position:'Software Engineer',contact:'sample@example.test',source:'Career page'}]],inventory:[['AST-400','Laptop 014',{serial:'SN-DEMO-014',location:'Kabul office',holder:'Unassigned'}]],support:[['CASE-500','Website access request',{contact:'sample@example.test',channel:'Email',description:'Cannot open account page'}]]};
+ for(const [module,rows] of Object.entries(examples))for(const [key,name,payload] of rows)record.run(module,key,name,JSON.stringify(payload),modules[module].statuses[0]);
+}
