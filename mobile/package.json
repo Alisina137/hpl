@@ -11,14 +11,15 @@
     "update:preview": "eas update --channel preview --platform android --environment preview"
   },
   "dependencies": {
-    "expo": "~57.0.0",
-    "react": "19.2.3",
-    "react-native": "0.86.3",
-    "expo-status-bar": "~57.0.1",
-    "expo-secure-store": "~57.0.4",
-    "expo-font": "~57.0.4",
     "@expo-google-fonts/inter": "0.4.2",
+    "@expo-google-fonts/noto-sans-arabic": "0.4.3",
     "@expo-google-fonts/vazirmatn": "0.4.1",
-    "@expo-google-fonts/noto-sans-arabic": "0.4.3"
+    "expo": "~57.0.0",
+    "expo-font": "~57.0.4",
+    "expo-secure-store": "~57.0.4",
+    "expo-status-bar": "~57.0.1",
+    "expo-updates": "~57.0.29",
+    "react": "19.2.3",
+    "react-native": "0.86.3"
   }
 }
