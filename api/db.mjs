@@ -31,6 +31,9 @@ const recordColumns=db.prepare("PRAGMA table_info(records)").all().map(column=>c
 if(!recordColumns.includes('version'))db.exec('ALTER TABLE records ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
 if(!recordColumns.includes('archived_at'))db.exec('ALTER TABLE records ADD COLUMN archived_at TEXT');
 db.exec('CREATE INDEX IF NOT EXISTS records_archive_lookup ON records(module,archived_at)');
+const importColumns=db.prepare("PRAGMA table_info(imports)").all().map(column=>column.name);
+for(const [name,type] of [['job_key','TEXT'],['request_hash','TEXT'],['unchanged','INTEGER'],['superseded','INTEGER'],['row_report','TEXT'],['source_name','TEXT']])if(!importColumns.includes(name))db.exec('ALTER TABLE imports ADD COLUMN '+name+' '+type);
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS imports_job_key_unique ON imports(job_key); CREATE INDEX IF NOT EXISTS imports_module_history ON imports(module,id);');
 const columns=db.prepare("PRAGMA table_info(users)").all().map(column=>column.name);
 if(!columns.includes('must_change_password'))db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0');
 if(!columns.includes('locale'))db.exec("ALTER TABLE users ADD COLUMN locale TEXT NOT NULL DEFAULT 'en'");

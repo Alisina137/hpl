@@ -85,7 +85,7 @@ async function workspaceSummary(module,user){
  const grouped=await db.prepare('SELECT status,assigned_to,COUNT(*) count FROM records WHERE module=? AND archived_at IS NULL GROUP BY status,assigned_to').all(module);
  const counts=new Map();let total=0,assigned=0,mine=0;
  for(const row of grouped){const n=Number(row.count);total+=n;counts.set(row.status,(counts.get(row.status)||0)+n);if(row.assigned_to!=null)assigned+=n;if(String(row.assigned_to)===String(user.id))mine+=n}
- const last=user.role==='employee'?null:await db.prepare('SELECT * FROM imports WHERE module=? ORDER BY id DESC LIMIT 1').get(module);
+ const last=user.role==='employee'?null:await db.prepare('SELECT id,module,actor_id,inserted,updated,rejected,unchanged,superseded,errors,source_name,created_at FROM imports WHERE module=? ORDER BY id DESC LIMIT 1').get(module);
  const archived=user.role==='employee'?0:Number((await db.prepare('SELECT count(*) count FROM records WHERE module=? AND archived_at IS NOT NULL').get(module)).count);
  return {total,archived,assigned,unassigned:total-assigned,myAssignments:mine,byStatus:[...counts].map(([status,count])=>({status,count})),lastImport:last?{...last,errors:JSON.parse(last.errors)}:null};
 }
@@ -237,19 +237,48 @@ async function importPlan(module,csv,actorId){
  const existing=await db.prepare('SELECT id,external_key,name,payload,status,version,archived_at FROM records WHERE module=? ORDER BY id').all(module);
  return buildImportPlan(module,csv,existing,actorId);
 }
+function importSummary(row){
+ return {id:Number(row.id),module:row.module,actor:row.actor??null,source_name:row.source_name??null,created_at:row.created_at,
+ inserted:Number(row.inserted),updated:Number(row.updated),rejected:Number(row.rejected),
+ unchanged:row.unchanged==null?null:Number(row.unchanged),superseded:row.superseded==null?null:Number(row.superseded),
+ report_available:row.row_report!=null||row.report_available===true||Number(row.report_available)===1,
+ status:Number(row.rejected)>0?'completed_with_rejections':'completed'};
+}
+function importResult(row,replayed=false){
+ return {...importSummary(row),jobId:row.job_key,errors:JSON.parse(row.errors),rows:row.row_report==null?null:JSON.parse(row.row_report),replayed};
+}
+const importJob=(key)=>db.prepare('SELECT * FROM imports WHERE job_key=?').get(key);
+function matchingJob(row,module,actorId,digest){
+ return row.module===module&&String(row.actor_id)===String(actorId)&&row.request_hash===digest;
+}
 app.post('/api/:module/import/preview',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
- try{res.json(publicPreview(await importPlan(req.params.module,req.body?.csv,req.user.id)))}catch(e){return fail(res,400,e.message)}
+ try{res.json({...publicPreview(await importPlan(req.params.module,req.body?.csv,req.user.id)),jobId:randomBytes(16).toString('hex')})}catch(e){return fail(res,400,e.message)}
 });
 app.post('/api/:module/import',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
- const module=req.params.module,csv=req.body?.csv,token=req.body?.previewToken;
- if(typeof token!=='string'||! /^[a-f0-9]{64}$/.test(token))return fail(res,428,'Preview the CSV before confirming import');
+ const module=req.params.module,csv=req.body?.csv,token=req.body?.previewToken,jobId=req.body?.jobId;
+ if(typeof token!=='string'||! /^[a-f0-9]{64}$/.test(token)||typeof jobId!=='string'||!/^[a-f0-9]{32}$/.test(jobId))return fail(res,428,'Preview the CSV before confirming import');
+ if(typeof csv!=='string'||Buffer.byteLength(csv,'utf8')>500000)return fail(res,400,'CSV required (max 500 KB UTF-8)');
+ const source=typeof req.body.sourceName==='string'?req.body.sourceName.trim().slice(0,200):'';
+ const digest=hash(JSON.stringify([module,String(req.user.id),token,csv,source]));
+ const checkReplay=async()=>{
+  const existing=await importJob(jobId);
+  if(!existing)return null;
+  if(!matchingJob(existing,module,req.user.id,digest))throw Object.assign(Error('Import job does not match this confirmation. Preview again.'),{httpStatus:409});
+  return importResult(existing,true);
+ };
  let result;
  try{result=await db.transaction(async()=>{
+  const replay=await checkReplay();if(replay)return replay;
   let plan;try{plan=await importPlan(module,csv,req.user.id)}catch(e){throw Object.assign(Error(e.message),{httpStatus:400})}
-  if(plan.previewToken!==token)throw Object.assign(Error('Data changed since preview. Generate a new preview before confirming.'),{httpStatus:409});
+  if(plan.previewToken!==token){const replay=await checkReplay();if(replay)return replay;throw Object.assign(Error('Data changed since preview. Generate a new preview before confirming.'),{httpStatus:409})}
   if(!plan.changes.length&&plan.counts.unchanged===0)throw Object.assign(Error('No valid rows to import'),{httpStatus:400});
+  const errors=plan.rows.filter(r=>r.action==='rejected').map(r=>({line:r.line,message:r.message}));
+  // Claim the job in the same transaction BEFORE writing records. A duplicate request
+  // waits for the unique key's transaction and returns the original committed report.
+  const saved=await db.prepare('INSERT INTO imports(module,actor_id,inserted,updated,rejected,errors,job_key,request_hash,unchanged,superseded,row_report,source_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(job_key) DO NOTHING').run(module,req.user.id,plan.counts.inserted,plan.counts.updated,plan.counts.rejected,JSON.stringify(errors),jobId,digest,plan.counts.unchanged,plan.counts.superseded,JSON.stringify(plan.rows),source||null);
+  if(!saved.changes){const replay=await checkReplay();if(replay)return replay;throw Object.assign(Error('Import job conflict. Preview again.'),{httpStatus:409})}
   for(const {row,prior,reason} of plan.changes){
    let id;
    if(prior){
@@ -261,11 +290,40 @@ app.post('/api/:module/import',async(req,res)=>{
    }
    await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,id,req.user.id,(prior?'import updated':'import created')+(reason?' — '+reason:''));
   }
-  const errors=plan.rows.filter(r=>r.action==='rejected').map(r=>({line:r.line,message:r.message}));
-  const saved=await db.prepare('INSERT INTO imports(module,actor_id,inserted,updated,rejected,errors) VALUES(?,?,?,?,?,?)').run(module,req.user.id,plan.counts.inserted,plan.counts.updated,plan.counts.rejected,JSON.stringify(errors));
-  return {id:Number(saved.lastInsertRowid),...plan.counts,errors,rows:plan.rows};
+  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,null,req.user.id,'import completed — job '+saved.lastInsertRowid);
+  return importResult(await db.prepare('SELECT * FROM imports WHERE id=? AND module=?').get(saved.lastInsertRowid,module));
  })}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(duplicate(e))return fail(res,409,'A conflicting record was saved during import; preview again');throw e}
  res.json(result);
+});
+app.get('/api/:module/import/history',async(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ const module=req.params.module,page=Math.min(100000,Math.max(1,Number.parseInt(req.query.page,10)||1));
+ const total=Number((await db.prepare('SELECT count(*) count FROM imports WHERE module=?').get(module)).count);
+ const rows=await db.prepare('SELECT imports.id,imports.module,imports.inserted,imports.updated,imports.rejected,imports.unchanged,imports.superseded,imports.source_name,imports.created_at,CASE WHEN imports.row_report IS NULL THEN 0 ELSE 1 END AS report_available,users.name AS actor FROM imports JOIN users ON users.id=imports.actor_id WHERE imports.module=? ORDER BY imports.id DESC LIMIT 20 OFFSET ?').all(module,(page-1)*20);
+ res.json({jobs:rows.map(importSummary),total,page,pageSize:20});
+});
+async function scopedImport(req){
+ if(!/^\d{1,15}$/.test(req.params.id))return null;
+ return db.prepare('SELECT imports.*,users.name AS actor FROM imports JOIN users ON users.id=imports.actor_id WHERE imports.id=? AND imports.module=?').get(req.params.id,req.params.module);
+}
+app.get('/api/:module/import/history/:id',async(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ const row=await scopedImport(req);if(!row)return fail(res,404,'Import job not found');
+ // Do not disclose confirmation tokens or request hashes to other managers.
+ const {jobId,...result}=importResult(row);res.json(result);
+});
+function safeReportCell(value){
+ let str=String(value??'');if(/^[\s\uFEFF]*[=+\-@]/.test(str)||/^[\t\r\n]/.test(str))str="'"+str;
+ return '"'+str.replaceAll('"','""')+'"';
+}
+app.get('/api/:module/import/history/:id/report',async(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ const row=await scopedImport(req);if(!row)return fail(res,404,'Import job not found');
+ const full=row.row_report!=null;
+ const rows=full?JSON.parse(row.row_report):JSON.parse(row.errors).map(e=>({line:e.line,action:'rejected',message:e.message}));
+ const header=['line','external_key','name','action','duplicate','message'];
+ const csv=['report_type,'+(full?'full_row_report':'legacy_errors_only'),header.join(','),...rows.map(r=>header.map(key=>safeReportCell(r[key])).join(','))].join('\r\n');
+ res.set('Cache-Control','no-store').set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+req.params.module+'-import-'+row.id+'.csv"').send('\uFEFF'+csv);
 });
 app.get('/api/:module/export',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');

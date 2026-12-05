@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {spa
 const dir=mkdtempSync(join(tmpdir(),'fieldops-test-'));const port=44100+Math.floor(Math.random()*1000);
 const child=spawn(process.execPath,['api/server.mjs'],{cwd:process.cwd(),env:{...process.env,DB_PATH:join(dir,'db.sqlite'),PORT:String(port)},stdio:'ignore'});
 async function api(path,token,method='GET',body){if(method==='PATCH'&&/\/records\/\d+(\/assign)?$/.test(path)&&body&&!Object.hasOwn(body,'version')){const current=await api(path.replace(/\/assign$/,''),token);if(current.status===200)body={...body,version:current.data.version}}const r=await fetch(`http://127.0.0.1:${port}/api${path}`,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()}}
-async function importCsv(module,token,csv){const preview=await api('/'+module+'/import/preview',token,'POST',{csv});if(preview.status!==200)return preview;return api('/'+module+'/import',token,'POST',{csv,previewToken:preview.data.previewToken})}
+async function importCsv(module,token,csv){const preview=await api('/'+module+'/import/preview',token,'POST',{csv});if(preview.status!==200)return preview;return api('/'+module+'/import',token,'POST',{csv,previewToken:preview.data.previewToken,jobId:preview.data.jobId})}
 async function login(email,field){const r=await api('/login',null,'POST',{email,password:'DemoPass2026!',field});assert.equal(r.status,200);return r.data.token}
 test('role isolation, assignment, ingestion and account shutdown',async t=>{
  t.after(()=>{child.kill();rmSync(dir,{recursive:true,force:true})});
@@ -19,9 +19,15 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api('/logistics/import',admin,'POST',{csv})).status,428);
  assert.equal((await api('/logistics/import/preview',logistics,'POST',{csv})).status,403);
  assert.equal((await api('/operations/import/preview',logistics,'POST',{csv})).status,403);
- const imported=await api('/logistics/import',admin,'POST',{csv,previewToken:preview.data.previewToken});assert.equal(imported.status,200);assert.deepEqual([imported.data.inserted,imported.data.updated,imported.data.rejected],[1,0,1]);
- assert.equal((await api('/logistics/import',admin,'POST',{csv,previewToken:preview.data.previewToken})).status,409);
- const repeat=await importCsv('logistics',admin,csv);assert.equal(repeat.status,200);assert.equal(repeat.data.unchanged,1);assert.equal(repeat.data.inserted+repeat.data.updated,0);
+ const confirmBody={csv,previewToken:preview.data.previewToken,jobId:preview.data.jobId,sourceName:'shipments.csv'};
+ const imported=await api('/logistics/import',admin,'POST',confirmBody);assert.equal(imported.status,200);assert.deepEqual([imported.data.inserted,imported.data.updated,imported.data.rejected],[1,0,1]);
+ const replay=await api('/logistics/import',admin,'POST',confirmBody);assert.equal(replay.status,200);assert.equal(replay.data.id,imported.data.id);assert.equal(replay.data.replayed,true);assert.deepEqual(replay.data.rows,imported.data.rows);
+ assert.equal((await api('/logistics/import',admin,'POST',{...confirmBody,csv:csv+'\n'})).status,409);
+ const history=await api('/logistics/import/history',admin);assert.equal(history.status,200);assert.equal(history.data.total,1);assert.equal(history.data.jobs[0].source_name,'shipments.csv');assert.equal(history.data.jobs[0].superseded,1);assert.ok(history.data.jobs[0].actor);
+ const savedReport=await api('/logistics/import/history/'+imported.data.id,admin);assert.deepEqual(savedReport.data.rows,imported.data.rows);assert.equal(savedReport.data.jobId,undefined);
+ assert.equal((await api('/logistics/import/history',logistics)).status,403);assert.equal((await api('/operations/import/history/'+imported.data.id,admin)).status,404);
+ const reportResponse=await fetch('http://127.0.0.1:'+port+'/api/logistics/import/history/'+imported.data.id+'/report',{headers:{Authorization:'Bearer '+admin}});assert.equal(reportResponse.status,200);assert.match(await reportResponse.text(),/full_row_report/);
+ const repeat=await importCsv('logistics',admin,csv);assert.equal(repeat.status,200);assert.equal(repeat.data.unchanged,1);assert.equal(repeat.data.inserted+repeat.data.updated,0);assert.notEqual(repeat.data.id,imported.data.id);assert.equal((await api('/logistics/import/history',admin)).data.total,2);
  const records=await api('/logistics/records?q=SHIP-1',logistics);assert.equal(records.data.total,1);assert.equal(records.data.records[0].name,'Updated dispatch');
  const id=records.data.records[0].id;
  assert.equal((await api(`/logistics/records/${id}`,logistics,'PATCH',{status:'Delivered'})).status,403);
