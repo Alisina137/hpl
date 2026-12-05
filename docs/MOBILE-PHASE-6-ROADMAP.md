@@ -36,3 +36,6 @@ Manager/admin scoped create, edit, assignment, archive and restore using existin
 
 ## 6F — Department workflows and calendar
 Workflow status stages for all five workspaces; schedule calendar for operations, logistics and recruitment using actual persisted dates. Employee schedule scope is own assignments, manager own workspace, admin selected workspace. Gregorian grid with localized day labels and Kabul day; no time-of-day fields or synthetic inventory/support deadlines. Exact day filters use active records including finished statuses. Calendar and advanced filters currently scan scoped rows. 6G remains team/account management and handover PDFs.
+
+## 6G — Team and account management
+Manager may create employees in own department; admin can create all roles and modify other accounts with version/impact checks. Mobile handover shows temporary credentials only after successful create/reset, supports explicit native text sharing, clears on dismissal. Mobile PDF file export is not complete: installed APK has no file/print/share-file native module; preserve web PDF and schedule native export with 6I/6K runtime approval. No automatic write retry.

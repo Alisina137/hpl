@@ -167,3 +167,6 @@
 
 ### Phase 6F — Department workflow and calendar
 - Added workflow stage selectors for all departments and current/allowed stage display in record detail. Calendar for operations planned dates, logistics expected dates and recruitment interviews, with Saturday-first Gregorian month grid, Kabul day, localized dates/labels, role-scoped counts and exact-date drilldown. Employee calendar and date queries are own assignments only; archive and dashboard metrics remain distinct. No fabricated support SLA or inventory maintenance deadline. Finished scheduled records included. Month/search scans scoped rows in memory. No native/schema dependency change; backend deployment and device acceptance pending.
+
+### Phase 6G — Mobile team and account management
+- Staff directory filters, role-scoped account creation, administrator-only impact preview, optimistic-version role/workspace changes, activation/deactivation and temporary password resets. Existing server revocation and assignment release rules preserved. One-time in-memory handover with masked/revealable password, explicit native text-share confirmation, no persistence. Existing web PDF unchanged; mobile PDF file creation/sharing requires an approved native runtime change and remains pending. No schema/native dependencies. CI/device acceptance pending.
