@@ -2,7 +2,24 @@
 
 A portfolio demonstration of one operations platform with five workspaces: **Field Operations, Logistics, Recruitment, Inventory, and Customer Support**. The web dashboard is for managers and administrators; the Expo mobile companion lets employees view their department's records and update work assigned to them. Both use the same API and database.
 
-## Run locally
+## Current development workflow — local web preview (Netlify paused)
+
+Netlify deployment is frozen until the project owner explicitly approves resuming it. Keep GitHub main and CI active; use the local Vite web development server for visual acceptance. Existing Render API and Neon database remain the shared backend. No new Netlify builds, previews, or manual deployments should be requested.
+
+From the project root:
+
+```powershell
+npm ci
+npm run dev:web
+```
+
+Open http://127.0.0.1:5173. The local server proxies `/api` to the hosted Render API, so existing accounts and records work without exposing a database connection string to the browser. Keep the terminal open. Do not set `VITE_API_URL` to a direct external URL for this preview; the same-origin proxy is used. The local web preview writes to the hosted database: use test records carefully.
+
+For completely isolated API testing, start the local API with no `DATABASE_URL` in one terminal, and in another PowerShell terminal run `$env:FIELDOPS_API_PROXY = 'http://127.0.0.1:4000'; npm run dev:web`. This uses local SQLite/demo accounts, not hosted data. Remove the override with `Remove-Item Env:FIELDOPS_API_PROXY` before returning to hosted API preview.
+
+The repository has a temporary Netlify `ignore = "exit 0"` guard for Git-triggered builds. The site owner should also set Build status to Stopped builds in Netlify project settings; the ignore guard is not a substitute for the dashboard setting and does not block build hooks. Preserve existing Netlify site configuration for eventual release. Remove the guard and reactivate builds only on explicit approval.
+
+## Isolated local development
 
 Requirements: Node.js 24+, npm, and Expo Go on an Android device if testing mobile.
 
@@ -14,10 +31,11 @@ npm run dev:api
 In another terminal:
 
 ```bash
+$env:FIELDOPS_API_PROXY = 'http://127.0.0.1:4000'
 npm run dev:web
 ```
 
-Open http://localhost:5173. For the mobile client:
+Open http://127.0.0.1:5173. For the mobile client:
 
 ```bash
 cd mobile

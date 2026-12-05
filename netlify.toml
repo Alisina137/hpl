@@ -1,4 +1,6 @@
 [build]
+  # Temporary development freeze. Remove only after the owner approves Netlify deployment.
+  ignore = "exit 0"
   command = "npm run build:web"
   publish = "web/dist"
 
