@@ -75,6 +75,19 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   await send(path+'/restore',boss,'POST',{version:4},200);
   assert.equal((await get(path,boss)).version,5);
   assert.equal((await get('/operations/mobile-records?q=MANAGE-1',boss)).total,1);
+  const staffInput={name:'New staff fixture',email:'newstaff@example.test',password:'Temporary123!',role:'employee',module:'operations'};
+  await send('/users',worker,'POST',staffInput,403);
+  await send('/users',boss,'POST',{...staffInput,module:'support'},403);
+  await send('/users',boss,'POST',{...staffInput,role:'manager'},403);
+  const staff=await send('/users',boss,'POST',staffInput,201);assert.equal(staff.must_change_password,true);assert.ok(!Object.hasOwn(staff,'password_hash'));assert.ok(!Object.hasOwn(staff,'password'));
+  const directory=await get('/users/directory?module=operations&status=pending&role=employee&q=newstaff',boss);assert.equal(directory.total,1);assert.equal(directory.members[0].id,staff.id);
+  await get('/users/'+staff.id+'/impact',boss,403);
+  await send('/users/'+staff.id,boss,'PATCH',{account_version:staff.account_version,active:false},403);
+  const impact=await get('/users/'+staff.id+'/impact',admin);assert.equal(impact.activeAssignments,0);
+  await send('/users/'+staff.id,admin,'PATCH',{account_version:staff.account_version+1,active:false},409);
+  const disabled=await send('/users/'+staff.id,admin,'PATCH',{account_version:staff.account_version,active:false});assert.equal(disabled.active,false);
+  const enabled=await send('/users/'+staff.id,admin,'PATCH',{account_version:disabled.account_version,active:true});assert.equal(enabled.active,true);
+  const reset=await send('/users/'+staff.id,admin,'PATCH',{account_version:enabled.account_version,password:'NewTemporary123!'});assert.equal(reset.must_change_password,true);assert.ok(!Object.hasOwn(reset,'password_hash'));
   await get('/mobile-dashboard',worker,403);await get('/support/dashboard',boss,403);await get('/operations/dashboard-records?metric=invalid',admin,400);
  }finally{if(server){server.closeAllConnections();await new Promise(r=>server.close(r))}db?.close();rmSync(dir,{recursive:true,force:true})}
 });
