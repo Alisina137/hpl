@@ -40,6 +40,15 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   for(const metric of ['all','dueToday','overdue','finished','attention','inProgress']){const list=await get('/operations/dashboard-records?metric='+metric,worker);assert.equal(list.total,own.counts[metric]);assert.ok(list.records.every(r=>String(r.assigned_to)===String(employee.id)&&!r.archived_at))}
   const dept=await get('/operations/dashboard',boss);assert.equal(dept.counts.all,5);assert.equal(dept.counts.unassigned,1);assert.equal(dept.staff.employees,2);assert.equal(dept.workload[0].outstanding,2);
   const org=await get('/mobile-dashboard',admin);assert.equal(org.counts.all,5);assert.equal(org.departments.operations.counts.dueToday,3);assert.equal(Object.keys(org.departments).length,5);
+  const mobile=await get('/operations/mobile-records?metric=all&assignment=all&sort=name',worker);assert.equal(mobile.total,3);assert.deepEqual(mobile.records.map(r=>r.external_key),['A','B','C']);
+  await get('/support/mobile-records',boss,403);await get('/operations/mobile-records?sort=invalid',admin,400);
+  const unassigned=await get('/operations/mobile-records?assignment=unassigned',boss);assert.equal(unassigned.total,1);assert.equal(unassigned.records[0].external_key,'D');
+  for(let i=0;i<25;i++)insert.run('operations','X'+i,'Search '+String(i).padStart(2,'0'),JSON.stringify({location:'UniqueLocation',priority:'High'}),'Open',employee.id,null);
+  const result=await get('/operations/mobile-records?q=UniqueLocation&fieldValue=High&sort=name',boss);
+  assert.equal(result.total,25);assert.equal(result.records.length,20);assert.equal(result.records[0].name,'Search 00');assert.equal(result.records[19].name,'Search 19');
+  const second=await get('/operations/mobile-records?q=UniqueLocation&fieldValue=High&sort=name&page=2',boss);
+  assert.equal(second.total,25);assert.deepEqual(second.records.map(r=>r.name),['Search 20','Search 21','Search 22','Search 23','Search 24']);
+  assert.equal((await get('/operations/mobile-records?q=UniqueLocation&fieldValue=Low',boss)).total,0);
   await get('/mobile-dashboard',worker,403);await get('/support/dashboard',boss,403);await get('/operations/dashboard-records?metric=invalid',admin,400);
  }finally{if(server){server.closeAllConnections();await new Promise(r=>server.close(r))}db?.close();rmSync(dir,{recursive:true,force:true})}
 });

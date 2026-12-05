@@ -8,7 +8,7 @@ import {StatusBadge} from '../../components/ui';
 import {fieldLabel} from '../../domain/presentation';
 import {cardFields,recordLayouts} from './model';
 import NavIcon from '../../navigation/NavIcon';
-function RecordCard({r,user,lang,opening,stale,connectionError,openRecord,recordDay}){
+function RecordCard({r,user,lang,opening,stale,connectionError,openRecord}){
  const tt=k=>tr(lang,k),rtl=isRTL(lang),blocked=opening!==null||stale||!!connectionError;
  const fields=cardFields(r.module,r.payload),priority=r.payload?.priority;
  return <Pressable accessibilityRole="button" accessibilityLabel={tt('View')+' '+r.name+' · '+r.external_key+' · '+tt(r.status)} accessibilityState={{disabled:blocked,busy:opening===r.id}} disabled={blocked} onPress={()=>openRecord(r)} style={({pressed})=>[styles.card,pressed&&{opacity:.75}]}>
