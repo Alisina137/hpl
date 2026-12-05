@@ -69,3 +69,5 @@
 ## Readability refinement
 - Owner confirmed local web preview works and Netlify builds have been stopped in the dashboard. Keep Netlify frozen until explicit approval.
 - Increased regular web copy from 13 to 15px, form values to 16px, form labels/tabs/buttons to 14px, tables to 14px and sidebar navigation to 15px; secondary metadata now generally 12–13px. Adjusted spacing, control heights, long names, wrapping and narrower layouts. Android body and field values use 15–16dp, labels 12dp, navigation 14dp; preserved main heading and metric sizes, font families and font scaling. No native dependencies or backend/database changes. Browser and phone visual acceptance pending.
+
+- Web sidebar sign-out action now uses inline SVG and localized visible text below the profile rather than an unsupported power glyph. Available on narrow screens as well. Existing logout handler preserved; no backend, mobile, or deployment configuration changes. Netlify remains frozen.
