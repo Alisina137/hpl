@@ -86,3 +86,25 @@ td{font-size:14px;line-height:1.5;padding:15px 18px}td strong{font-size:15px}td 
 @keyframes app-content-enter{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @keyframes app-content-fade{from{opacity:.55}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.app-reveal-content,.app-reveal-screen,.app-reveal-table{animation:none}}
+
+/* Layout-specific skeletons use the actual tables and card grids. */
+.sk-bone{display:block;max-width:100%;min-width:0;flex-shrink:0;border-radius:5px;background:#e5ebe9;animation:sk-pulse 1.5s ease-in-out infinite;box-sizing:border-box}
+.sk-round{border-radius:999px}
+.sk-lines{display:flex;flex-direction:column;gap:7px;min-width:0}
+.sk-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.sk-grow{flex:1;min-width:0}
+.sk-row td{height:62px;vertical-align:middle;pointer-events:none}
+.sk-row td:first-child{min-width:140px}
+.sk-row td:last-child{min-width:84px}
+.sk-row .sk-bone{min-width:20px}
+.sk-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sk-stat{gap:13px;justify-content:space-between}
+.sk-distribution{display:grid;grid-template-columns:minmax(90px,120px) 1fr 30px;align-items:center;gap:12px;padding:6px 0}
+.sk-assignment{display:flex;flex-direction:column;gap:14px}
+.sk-region .department-card>.sk-bone{margin-top:12px}
+.sk-session{padding-block:8px;gap:10px}
+.sk-report .import-counts{margin-block:16px}
+.sk-count-card{padding:12px;border:1px solid #e5ebe9;border-radius:8px;background:white}
+.sk-report .tablewrap{margin-top:16px}
+@keyframes sk-pulse{0%,100%{opacity:1}50%{opacity:.52}}
+@media(prefers-reduced-motion:reduce){.sk-bone{animation:none}}
