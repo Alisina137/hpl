@@ -16,9 +16,8 @@ export function ExportPanel({spec,selected,token,request,currentFilters,revision
  const reset=value=>{setFilters({...emptyFilters,...value});setPreview(null);setNotice('');setError('')};
  const inspect=async()=>{setBusy('preview');setError('');setNotice('');setPreview(null);try{setPreview(await request('/'+selected+'/export/preview?'+params))}catch(e){setError(e.message)}finally{setBusy('')}};
  const download=async()=>{setBusy('download');setError('');setNotice('');try{
-  const response=await fetch(API+'/api/'+selected+'/export?'+params,{headers:{Authorization:'Bearer '+token}});
-  if(!response.ok){let message='Unable to export records';try{message=(await response.json()).error||message}catch{}throw Error(message)}
-  const file=await response.blob(),url=URL.createObjectURL(file),a=document.createElement('a');
+  const response=await request('/'+selected+'/export?'+params,{responseKind:'blob'});
+  const file=response.data,url=URL.createObjectURL(file),a=document.createElement('a');
   const filename=response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1];
   a.href=url;a.download=filename||selected+'-'+format+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   const count=response.headers.get('X-Export-Count');setNotice(tt('CSV generated')+(count!==null?' · '+num(count)+' '+tt('Records'):'')+'. '+tt('Export activity saved.'));
