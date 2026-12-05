@@ -13,7 +13,9 @@
     "test:postgres": "node scripts/test-postgres.mjs",
     "db:migrate": "node api/migrate.mjs",
     "db:bootstrap-admin": "node api/bootstrap-admin.mjs",
-    "test:performance": "node --test api/performance.test.mjs"
+    "test:performance": "node --test api/performance.test.mjs",
+    "db:backup-local": "node scripts/sqlite-backup.mjs backup",
+    "db:restore-local": "node scripts/sqlite-backup.mjs restore"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

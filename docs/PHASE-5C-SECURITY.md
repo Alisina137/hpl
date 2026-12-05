@@ -19,3 +19,5 @@ Use fictitious data. Exercise failed login, rate limit 429 and recovery, allowed
 
 ## Remaining Phase 5C2
 Measure list latency on isolated 5,000-record fixture; implement any evidence-based index/query improvements. Review session cleanup and CSV report retention without deleting hosted records without approval. Verify deployment proxy topology, backup encryption, recovery drill and actual Android network behavior. Production security sign-off is separate from these MVP controls.
+
+Phase 5C2 implementation and operational limits are documented in [PHASE-5C-DATA-PROTECTION.md](PHASE-5C-DATA-PROTECTION.md).

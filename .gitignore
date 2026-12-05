@@ -6,3 +6,11 @@ web/dist/
 .env
 tmp/
 *.log
+
+*.fieldops
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.dump
+*.sql.gz
+backups/
