@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {tabsFor,startTab,canNavigate,isRecordRoute,backDestination} from '../mobile/src/navigation/routes.js';
 import {normalizeEndpoint,defaultServer,REVIEW_API} from '../mobile/src/features/auth/connection.js';
 import {tr} from '../mobile/localization.js';
+import {inflateSync} from 'node:zlib';
+import {navIconAssets} from '../mobile/src/navigation/nav-icon-assets.js';
 test('role tab destinations and back behavior are explicit',()=>{
  assert.deepEqual(tabsFor('employee').map(t=>t.key),['home','mine','records','profile']);
  assert.deepEqual(tabsFor('manager').map(t=>t.key),['home','records','team','activity','profile']);
@@ -18,4 +20,17 @@ test('production API endpoints require HTTPS; development supports explicit loca
  assert.equal(normalizeEndpoint('https://example.test/',false),'https://example.test');
  assert.equal(normalizeEndpoint('http://127.0.0.1:4000',true),'http://127.0.0.1:4000');
  for(const input of ['http://127.0.0.1:4000','https://user:secret@example.test','https://example.test/path','https://example.test/?q=1','file:///a','bad'])assert.equal(normalizeEndpoint(input,false),null);
+});
+
+test('all role navigation icons are unique valid bundled 3x transparent PNG masks',()=>{
+ const keys=new Set([...['employee','manager','admin'].flatMap(role=>tabsFor(role).map(t=>t.icon)),'back-left','back-right']);
+ assert.equal(keys.size,10);assert.equal(new Set(Object.values(navIconAssets)).size,10);
+ for(const key of keys){
+  const uri=navIconAssets[key];assert.ok(uri?.startsWith('data:image/png;base64,'),key);
+  const bytes=Buffer.from(uri.split(',')[1],'base64');assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(bytes.readUInt32BE(16),72);assert.equal(bytes.readUInt32BE(20),72);assert.equal(bytes[24],4);assert.equal(bytes[25],3);
+  let offset=8;const data=[];let alpha;while(offset+12<=bytes.length){const size=bytes.readUInt32BE(offset),tag=bytes.toString('ascii',offset+4,offset+8),body=bytes.subarray(offset+8,offset+8+size);if(tag==='IDAT')data.push(body);if(tag==='tRNS')alpha=body;offset+=12+size;}
+  assert.equal(alpha[0],0);assert.equal(alpha[15],255);const pixels=inflateSync(Buffer.concat(data));assert.equal(pixels.length,72*37);assert.ok(pixels.some(v=>v!==0));
+ }
+ assert.equal(tabsFor('admin')[0].icon,'overview');
 });

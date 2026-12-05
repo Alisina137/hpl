@@ -3,7 +3,7 @@ const home=tab('home','Home','home'),records=tab('records','Records','records'),
 const routes=Object.freeze({
  employee:Object.freeze([home,tab('mine','My work','work'),records,profile]),
  manager:Object.freeze([home,records,team,activity,profile]),
- admin:Object.freeze([tab('overview','Overview','home'),tab('workspaces','Workspaces','workspaces'),team,activity,profile])
+ admin:Object.freeze([tab('overview','Overview','overview'),tab('workspaces','Workspaces','workspaces'),team,activity,profile])
 });
 export function tabsFor(role){return Object.hasOwn(routes,role)?routes[role]:[]}
 export function startTab(role){return tabsFor(role)[0]?.key||null}
