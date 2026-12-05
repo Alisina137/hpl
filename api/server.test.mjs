@@ -3,13 +3,15 @@ import test from 'node:test';import assert from 'node:assert/strict';import {spa
 const dir=mkdtempSync(join(tmpdir(),'fieldops-test-'));const port=44100+Math.floor(Math.random()*1000);
 const env={...process.env,DB_PATH:join(dir,'db.sqlite'),PORT:String(port),NODE_ENV:'development',SEED_DEMO:'true',DEMO_PASSWORD:'DemoPass2026!'};
 if(!String(env.DATABASE_URL||'').startsWith('pg-mem://'))delete env.DATABASE_URL;
-const child=spawn(process.execPath,['api/server.mjs'],{cwd:process.cwd(),env,stdio:'ignore'});
+const child=spawn(process.execPath,['api/server.mjs'],{cwd:process.cwd(),env,stdio:['ignore','pipe','pipe']});
+let startupLog='';for(const stream of [child.stdout,child.stderr])stream.on('data',chunk=>{startupLog=(startupLog+String(chunk)).slice(-8000)});
+let startupError='';child.on('error',e=>{startupError=e.message});
 async function api(path,token,method='GET',body){if(method==='PATCH'&&/^\/users\/\d+$/.test(path)&&body&&!Object.hasOwn(body,'account_version')){const current=await api(path+'/impact',token);if(current.status===200)body={...body,account_version:current.data.user.account_version}}if(method==='PATCH'&&/\/records\/\d+(\/assign)?$/.test(path)&&body&&!Object.hasOwn(body,'version')){const current=await api(path.replace(/\/assign$/,''),token);if(current.status===200)body={...body,version:current.data.version}}const r=await fetch(`http://127.0.0.1:${port}/api${path}`,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()}}
 async function importCsv(module,token,csv){const preview=await api('/'+module+'/import/preview',token,'POST',{csv});if(preview.status!==200)return preview;return api('/'+module+'/import',token,'POST',{csv,previewToken:preview.data.previewToken,jobId:preview.data.jobId})}
 async function login(email,field){const r=await api('/login',null,'POST',{email,password:'DemoPass2026!',field});assert.equal(r.status,200);return r.data.token}
 test('role isolation, assignment, ingestion and account shutdown',async t=>{
  t.after(()=>{child.kill();rmSync(dir,{recursive:true,force:true})});
- let ready=false;for(let i=0;i<80;i++){try{const r=await api('/health');if(r.status===200){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,100))}assert.ok(ready,'API failed to start');
+ let ready=false;const deadline=Date.now()+30000;while(Date.now()<deadline&&child.exitCode===null&&!startupError){try{const r=await api('/health');if(r.status===200){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,100))}assert.ok(ready,'API failed to start (exit='+child.exitCode+'): '+startupError+'\n'+startupLog);
  const admin=await login('admin@demo.local'),logistics=await login('logistics@demo.local','logistics');
  assert.equal((await api('/operations/records',logistics)).status,403);
  assert.equal((await api('/logistics/records',logistics)).status,200);
