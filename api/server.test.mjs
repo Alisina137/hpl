@@ -19,9 +19,11 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api('/logistics/import',admin,'POST',{csv})).status,428);
  assert.equal((await api('/logistics/import/preview',logistics,'POST',{csv})).status,403);
  assert.equal((await api('/operations/import/preview',logistics,'POST',{csv})).status,403);
+ const stalePreview=await api('/logistics/import/preview',admin,'POST',{csv});assert.equal(stalePreview.status,200);
  const confirmBody={csv,previewToken:preview.data.previewToken,jobId:preview.data.jobId,sourceName:'shipments.csv'};
  const imported=await api('/logistics/import',admin,'POST',confirmBody);assert.equal(imported.status,200);assert.deepEqual([imported.data.inserted,imported.data.updated,imported.data.rejected],[1,0,1]);
  const replay=await api('/logistics/import',admin,'POST',confirmBody);assert.equal(replay.status,200);assert.equal(replay.data.id,imported.data.id);assert.equal(replay.data.replayed,true);assert.deepEqual(replay.data.rows,imported.data.rows);
+ assert.equal((await api('/logistics/import',admin,'POST',{csv,previewToken:stalePreview.data.previewToken,jobId:stalePreview.data.jobId})).status,409);
  assert.equal((await api('/logistics/import',admin,'POST',{...confirmBody,csv:csv+'\n'})).status,409);
  const history=await api('/logistics/import/history',admin);assert.equal(history.status,200);assert.equal(history.data.total,1);assert.equal(history.data.jobs[0].source_name,'shipments.csv');assert.equal(history.data.jobs[0].superseded,1);assert.ok(history.data.jobs[0].actor);
  const savedReport=await api('/logistics/import/history/'+imported.data.id,admin);assert.deepEqual(savedReport.data.rows,imported.data.rows);assert.equal(savedReport.data.jobId,undefined);

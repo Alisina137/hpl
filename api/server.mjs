@@ -260,7 +260,7 @@ app.post('/api/:module/import',async(req,res)=>{
  const module=req.params.module,csv=req.body?.csv,token=req.body?.previewToken,jobId=req.body?.jobId;
  if(typeof token!=='string'||! /^[a-f0-9]{64}$/.test(token)||typeof jobId!=='string'||!/^[a-f0-9]{32}$/.test(jobId))return fail(res,428,'Preview the CSV before confirming import');
  if(typeof csv!=='string'||Buffer.byteLength(csv,'utf8')>500000)return fail(res,400,'CSV required (max 500 KB UTF-8)');
- const source=typeof req.body.sourceName==='string'?req.body.sourceName.trim().slice(0,200):'';
+ const source=typeof req.body.sourceName==='string'?req.body.sourceName.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,200):'';
  const digest=hash(JSON.stringify([module,String(req.user.id),token,csv,source]));
  const checkReplay=async()=>{
   const existing=await importJob(jobId);
@@ -321,9 +321,10 @@ app.get('/api/:module/import/history/:id/report',async(req,res)=>{
  const row=await scopedImport(req);if(!row)return fail(res,404,'Import job not found');
  const full=row.row_report!=null;
  const rows=full?JSON.parse(row.row_report):JSON.parse(row.errors).map(e=>({line:e.line,action:'rejected',message:e.message}));
- const header=['line','external_key','name','action','duplicate','message'];
- const csv=['report_type,'+(full?'full_row_report':'legacy_errors_only'),header.join(','),...rows.map(r=>header.map(key=>safeReportCell(r[key])).join(','))].join('\r\n');
- res.set('Cache-Control','no-store').set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+req.params.module+'-import-'+row.id+'.csv"').send('\uFEFF'+csv);
+ const header=['report_type','line','external_key','name','action','duplicate','message'];
+ const reportType=full?'full_row_report':'legacy_errors_only';
+ const csv=[header.join(','),...rows.map(r=>header.map(key=>safeReportCell(key==='report_type'?reportType:r[key])).join(','))].join('\r\n');
+ res.set('Cache-Control','no-store').set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+req.params.module+'-import-'+row.id+(full?'':'-legacy-errors')+'.csv"').send('\uFEFF'+csv);
 });
 app.get('/api/:module/export',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
