@@ -888,7 +888,7 @@ export const messages=Object.freeze({
 
 export const language=value=>['en','fa','ps'].includes(value)?value:'en';
 export const isRTL=value=>language(value)!=='en';
-export function tr(lang,key){if(key==null)return '';const s=String(key);return lang==='fa'?messages[s]?.[0]??s:lang==='ps'?messages[s]?.[1]??s:s}
+export function tr(lang,key){if(key==null)return '';const s=String(key),entry=Object.hasOwn(messages,s)?messages[s]:null;return lang==='fa'?entry?.[0]??s:lang==='ps'?entry?.[1]??s:s}
 const locales={en:'en-GB',fa:'fa-AF',ps:'ps-AF'};
 export function formatNumber(lang,value){if(value==null||value==='—')return '—';return new Intl.NumberFormat(locales[language(lang)],{maximumFractionDigits:2}).format(Number(value))}
 const months={fa:['حمل','ثور','جوزا','سرطان','اسد','سنبله','میزان','عقرب','قوس','جدی','دلو','حوت'],ps:['وری','غویی','غبرګولی','چنګاښ','زمری','وږی','تله','لړم','لیندۍ','مرغومی','سلواغه','کب']};
@@ -897,7 +897,7 @@ export function formatKabul(lang,value,withTime=true){
  const date=parseDate(value);if(!date)return tr(lang,'Not recorded');lang=language(lang);
  const options={timeZone:'Asia/Kabul',year:'numeric',month:'short',day:'numeric',...(withTime?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{})};
  if(lang==='en')return new Intl.DateTimeFormat('en-GB',options).format(date);
- try{const fmt=new Intl.DateTimeFormat('en-GB-u-ca-persian-nu-latn',{...options,month:'numeric',calendar:'persian'});if(fmt.resolvedOptions().calendar!=='persian')throw Error('Calendar unavailable');const parts=Object.fromEntries(fmt.formatToParts(date).map(p=>[p.type,p.value])),month=Number(parts.month);if(!months[lang][month-1]||!parts.year||!parts.day)throw Error('Missing calendar parts');const text=formatNumber(lang,Number(parts.day))+' '+months[lang][month-1]+' '+formatNumber(lang,Number(parts.year));return withTime?text+'، '+parts.hour+':'+parts.minute:text}catch{return new Intl.DateTimeFormat('en-GB',options).format(date)+' (Gregorian)'}
+ try{const fmt=new Intl.DateTimeFormat('en-GB-u-ca-persian-nu-latn',{...options,month:'numeric',calendar:'persian'});if(fmt.resolvedOptions().calendar!=='persian')throw Error('Calendar unavailable');const parts=Object.fromEntries(fmt.formatToParts(date).map(p=>[p.type,p.value])),month=Number(parts.month);if(!months[lang][month-1]||!parts.year||!parts.day)throw Error('Missing calendar parts');const text=formatNumber(lang,Number(parts.day))+' '+months[lang][month-1]+' '+new Intl.NumberFormat(locales[lang],{useGrouping:false}).format(Number(parts.year));return withTime?text+'، '+parts.hour+':'+parts.minute:text}catch{return new Intl.DateTimeFormat('en-GB',options).format(date)+' (Gregorian)'}
 }
 export function localizedFieldValue(lang,key,value){if(value==null||value==='')return '—';if(['planned_date','expected_date','interview_date','acquisition_date'].includes(key))return formatKabul(lang,value,false);if(['priority','channel'].includes(key))return tr(lang,value);return value}
 export function localizedCount(lang,shown,total){const a=formatNumber(lang,shown),b=formatNumber(lang,total);return lang==='fa'?a+' از '+b+' سابقه':lang==='ps'?a+' له '+b+' ریکارډونو':a+' of '+b+' records'}

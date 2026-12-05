@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {AccessibilityInfo,Animated,Easing,StyleSheet,View,Text} from 'react-native';
+import {AccessibilityInfo,Animated,Easing,StyleSheet,View} from 'react-native';
+import {Text} from './typography';
 export function Spinner({small=false,color='#175e51'}){
  const rotation=useRef(new Animated.Value(0)).current,[reduce,setReduce]=useState(true);
  useEffect(()=>{let active=true;AccessibilityInfo.isReduceMotionEnabled().then(v=>{if(active)setReduce(v)}).catch(()=>{});const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduce);return()=>{active=false;sub.remove()}},[]);
