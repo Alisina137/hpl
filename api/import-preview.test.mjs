@@ -26,3 +26,17 @@ test('inventory serial reservations include archived records and duplicates in f
  const p=buildImportPlan('inventory',h+'B,new,ser-1,Kabul\nC,new,SER-2,Kabul\nD,new,ser-2,Herat',existing,1);
  assert.equal(p.counts.inserted,1);assert.equal(p.counts.rejected,2);
 });
+
+test('explicit empty records and malformed row identifiers are visible',()=>{
+ const h='external_key,name,origin,destination\n';
+ const p=buildImportPlan('logistics',h+'A,valid,Kabul,Herat\nA,short,Kabul\n,,,\n\n',[],1);
+ assert.deepEqual(p.counts,{inserted:1,updated:0,unchanged:0,rejected:2,superseded:0});
+ assert.equal(p.rows[1].external_key,'A');assert.equal(p.rows[1].duplicate,true);
+ assert.equal(p.rows[2].line,4);
+});
+test('later inventory candidate with conflicting serial falls back to earlier valid row',()=>{
+ const h='external_key,name,serial,location\n';
+ const p=buildImportPlan('inventory',h+'A,Earlier,SER-A,Kabul\nB,Other,SER-B,Herat\nA,Later,SER-B,Kabul',[],1);
+ assert.deepEqual(p.counts,{inserted:2,updated:0,unchanged:0,rejected:1,superseded:0});
+ assert.equal(p.changes.find(r=>r.row.external_key==='A').row.name,'Earlier');
+});

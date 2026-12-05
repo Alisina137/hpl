@@ -7,7 +7,9 @@ import {validateRow} from './importer.mjs';
 import {buildImportPlan,publicPreview} from './import-preview.mjs';
 import {recordFilters} from './record-filters.mjs';
 import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs';
-const app=express();app.disable('x-powered-by');app.use(express.json({limit:'1mb'}));
+const app=express();app.disable('x-powered-by');
+const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'});
+app.use((req,res,next)=>/^\/api\/[^/]+\/import(?:\/preview)?\/?$/.test(req.path)&&req.method==='POST'?importJson(req,res,next):normalJson(req,res,next));
 const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en'});
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const fail=(res,code,message)=>res.status(code).json({error:message});
@@ -35,7 +37,7 @@ async function auth(req,res,next){
  if(!user)return fail(res,401,'Session expired');req.user=user;req.token=token;next();
 }
 function scope(req,res,next){
- if(!modules[req.params.module])return fail(res,404,'Unknown workspace');
+ if(!Object.hasOwn(modules,req.params.module))return fail(res,404,'Unknown workspace');
  if(req.user.role!=='admin'&&req.user.module!==req.params.module)return fail(res,403,'Workspace access denied');next();
 }
 app.get('/api/health',async(_req,res)=>res.json({ok:true,revision:process.env.RENDER_GIT_COMMIT||process.env.SOURCE_COMMIT||'local'}));
@@ -353,6 +355,6 @@ app.get('/api/:module/export',async(req,res)=>{
  const date=new Date().toISOString().slice(0,10);
  res.set('Cache-Control','no-store').set('X-Export-Count',String(records.length)).set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+module+'-'+format+'-'+date+'.csv"').send(csv);
 });
-app.use((err,_req,res,_next)=>{console.error(err);fail(res,500,'Unexpected server error')});
+app.use((err,_req,res,_next)=>{if(err.type==='entity.too.large')return fail(res,413,'Request is too large');if(err.type==='entity.parse.failed')return fail(res,400,'Invalid JSON request');console.error(err);fail(res,500,'Unexpected server error')});
 if(process.env.NODE_ENV!=='test')app.listen(Number(process.env.PORT||4000),'0.0.0.0',()=>console.log('API listening on port '+(process.env.PORT||4000)));
 export default app;

@@ -6,7 +6,7 @@ export function parseCSV(text){
  text=text.replace(/^\uFEFF/,'');
  const rows=[];let row=[],cell='',quoted=false,closed=false,line=1,start=1;
  const field=()=>{row.push(cell);cell='';closed=false};
- const finish=()=>{field();if(row.some(v=>v.trim()))rows.push({line:start,values:row});row=[]};
+ const finish=()=>{const explicit=row.length>0||closed||Boolean(cell.trim());field();if(explicit)rows.push({line:start,values:row});row=[]};
  for(let i=0;i<text.length;i++){
   const ch=text[i];
   if(quoted){
