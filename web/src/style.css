@@ -111,3 +111,6 @@ td{font-size:14px;line-height:1.5;padding:15px 18px}td strong{font-size:15px}td 
 
 /* Phase 5A1: mixed direction fields and locale layout. */
 .shell[dir=rtl] input:not([type=email]):not([type=password]):not([dir=ltr]),.shell[dir=rtl] textarea:not([dir=ltr]){text-align:start}.shell input[dir=ltr],.login-page input[type=email],.shell input[type=email],.shell input[type=password],.login-page input[type=password],.shell input[type=date]{direction:ltr;text-align:left;unicode-bidi:isolate}.shell [dir=ltr]{unicode-bidi:isolate}.shell[dir=rtl] .panelhead,.shell[dir=rtl] .heading{min-width:0}.shell[dir=rtl] .tabs button{white-space:normal}
+
+/* Phase 5A2: canonical CSV content and identifiers remain isolated. */
+.transfer-card textarea,.mapping,.transfer-rules bdi{direction:ltr;unicode-bidi:isolate;text-align:left}.shell[dir=rtl] .audit-meta,.shell[dir=rtl] .audit-diff,.shell[dir=rtl] .team-filters{direction:rtl}.shell[dir=rtl] .team-directory small[dir=ltr]{display:block;text-align:right;unicode-bidi:isolate}.shell[dir=rtl] .activity-filters input[inputmode=numeric]{direction:ltr;text-align:left}
