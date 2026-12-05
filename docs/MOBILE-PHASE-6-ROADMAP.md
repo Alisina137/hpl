@@ -33,3 +33,6 @@ Mobile-only list endpoint supports search over displayed card fields, assignment
 
 ## 6E — Advanced record management
 Manager/admin scoped create, edit, assignment, archive and restore using existing audited endpoints and optimistic versions. Department forms use mirrored schema; employee status/note path remains separate. Archive browsing is manager/admin only, dashboard metrics remain active-only. Date input is Gregorian ISO with localized digit normalization. No new native dependencies. 6F remains calendar and department workflow enhancements.
+
+## 6F — Department workflows and calendar
+Workflow status stages for all five workspaces; schedule calendar for operations, logistics and recruitment using actual persisted dates. Employee schedule scope is own assignments, manager own workspace, admin selected workspace. Gregorian grid with localized day labels and Kabul day; no time-of-day fields or synthetic inventory/support deadlines. Exact day filters use active records including finished statuses. Calendar and advanced filters currently scan scoped rows. 6G remains team/account management and handover PDFs.

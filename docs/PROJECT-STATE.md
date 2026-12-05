@@ -164,3 +164,6 @@
 
 ### Phase 6E — Mobile record management
 - Added manager/admin create and edit forms for all five departments, required fields, Gregorian ISO date and fixed option validation, versioned assignment/unassignment using a scoped paginated active employee directory, archive reason and confirmation, restore, archive visibility filters and record metadata. Employee update restrictions and server authorization unchanged. No automatic write retries; uncertain writes require checking the record list. No schema/native dependency changes. Render must serve extended mobile archive filter before OTA publication. CI and device acceptance pending.
+
+### Phase 6F — Department workflow and calendar
+- Added workflow stage selectors for all departments and current/allowed stage display in record detail. Calendar for operations planned dates, logistics expected dates and recruitment interviews, with Saturday-first Gregorian month grid, Kabul day, localized dates/labels, role-scoped counts and exact-date drilldown. Employee calendar and date queries are own assignments only; archive and dashboard metrics remain distinct. No fabricated support SLA or inventory maintenance deadline. Finished scheduled records included. Month/search scans scoped rows in memory. No native/schema dependency change; backend deployment and device acceptance pending.

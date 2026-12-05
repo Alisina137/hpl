@@ -10,6 +10,6 @@ export function recordListPath(module,{search='',status='',tab='records',page=1,
 }
 
 // Phase 6D uses an opt-in mobile endpoint, leaving legacy/web list contracts intact.
-export function mobileRecordListPath(module,{search='',status='',assignment='all',page=1,metric='',sort='recent',fieldValue='',archive='active'}={}){
- const params={q:search,status,assignment,page,metric,sort,fieldValue,archive};return '/'+module+'/mobile-records?'+Object.entries(params).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+export function mobileRecordListPath(module,{search='',status='',assignment='all',page=1,metric='',sort='recent',fieldValue='',archive='active',date=''}={}){
+ const params={q:search,status,assignment,page,metric,sort,fieldValue,archive,date};return '/'+module+'/mobile-records?'+Object.entries(params).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
 }

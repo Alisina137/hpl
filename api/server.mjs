@@ -10,6 +10,7 @@ import {validateRow} from './importer.mjs';
 import {buildImportPlan,publicPreview} from './import-preview.mjs';
 import {recordFilters} from './record-filters.mjs';
 import {mobileRecordQuery,filterMobileRows} from './mobile-records.mjs';
+import {calendarQuery,monthSchedule} from './mobile-calendar.mjs';
 import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs';
 import {auditKinds,kindSQL,diff,recordChanges,accountChanges,appendAudit,auditView,auditDate} from './audit.mjs';
 const app=express();app.disable('x-powered-by');
@@ -321,6 +322,12 @@ function recordView(row,module,role){
  return {...row,version:Number(row.version),payload:JSON.parse(row.payload),allowed_statuses:allowed,reason_statuses:allowed.filter(next=>requiresReason(module,row.status,next))};
 }
 // Mobile-only extended search/filter/sort. Existing web endpoints remain unchanged.
+app.get('/api/:module/mobile-calendar',async(req,res)=>{
+ const module=req.params.module;let q;try{q=calendarQuery(module,req.query,req.user)}catch(e){return fail(res,e.httpStatus||400,e.message)}
+ const rows=await db.prepare('SELECT status,payload,assigned_to,archived_at FROM records WHERE '+q.where).all(...q.args);
+ res.set('Cache-Control','no-store').json(monthSchedule(module,rows,q.month,kabulDay()));
+});
+
 app.get('/api/:module/mobile-records',async(req,res)=>{
  const module=req.params.module;let q;
  try{q=mobileRecordQuery(module,req.query,req.user)}catch(e){return fail(res,e.httpStatus||400,e.message)}
