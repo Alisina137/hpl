@@ -14,7 +14,7 @@ test('A04: complete ingestion, durable reports, export and concurrent confirmati
  const dir=mkdtempSync(join(tmpdir(),'fieldops-a04-'));
  const listener=createServer();listener.listen(0,'127.0.0.1');await once(listener,'listening');const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
  const real=process.env.FIELDOPS_REAL_PG_TEST_URL;
- const env={...process.env,DB_PATH:join(dir,'test.sqlite'),PORT:String(port),NODE_ENV:'development',SEED_DEMO:'true'};
+ const env={...process.env,DB_PATH:join(dir,'test.sqlite'),PORT:String(port),NODE_ENV:'development',SEED_DEMO:'true',DEMO_PASSWORD:'DemoPass2026!'};
  delete env.FIELDOPS_REAL_PG_TEST_URL;
  // Never use the live DATABASE_URL for acceptance fixtures.
  if(real){

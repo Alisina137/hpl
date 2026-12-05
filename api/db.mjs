@@ -4,9 +4,11 @@ import {dirname,resolve} from 'node:path';
 import bcrypt from 'bcryptjs';
 import {keys,modules} from './modules.mjs';
 const location=process.env.DB_PATH||'api/data/fieldops.sqlite';
+if(process.env.NODE_ENV==='production'&&process.env.SEED_DEMO==='true')throw Error('Demo seeding is forbidden in production');
+const seedDemo=process.env.NODE_ENV!=='production'&&process.env.SEED_DEMO!=='false';
 if(!process.env.DATABASE_URL&&location!==':memory:')mkdirSync(dirname(resolve(location)),{recursive:true});
 export const db=process.env.DATABASE_URL?await (await import('./postgres.mjs')).createPostgresDb(process.env.DATABASE_URL):new DatabaseSync(location);
-if(process.env.DATABASE_URL&&process.env.DATABASE_URL.startsWith('pg-mem://')&&process.env.SEED_DEMO!=='false'){
+if(process.env.DATABASE_URL&&process.env.DATABASE_URL.startsWith('pg-mem://')&&seedDemo){
  const password=process.env.DEMO_PASSWORD||'DemoPass2026!';
  const insert=db.prepare('INSERT INTO users(name,email,password_hash,role,module) VALUES(?,?,?,?,?)');
  await insert.run('Demo Admin','admin@demo.local',bcrypt.hashSync(password,12),'admin',null);

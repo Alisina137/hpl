@@ -20,6 +20,7 @@ export async function createPostgresDb(url){
   ({Pool}=await import('pg'));
  }
  const pool=url.startsWith('pg-mem://')?new Pool():new Pool({connectionString:url,max:5,connectionTimeoutMillis:10000});
+ if(!url.startsWith('pg-mem://'))pool.on('error',err=>console.error('Database idle connection error',String(err.code||'unknown').replace(/[^A-Za-z0-9_-]/g,'')));
  const query=(sql,args)=>{
   // pg-mem does not implement SQL's ESCAPE clause; PostgreSQL uses the original SQL.
   const statement=url.startsWith('pg-mem://')?sql.replaceAll(" ESCAPE '\\'",""):sql;

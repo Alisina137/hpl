@@ -1,3 +1,4 @@
+import {apiSecurity,originAllowlist,authLimiters} from './security.mjs';
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import {createHash,randomBytes} from 'node:crypto';
@@ -9,6 +10,9 @@ import {recordFilters} from './record-filters.mjs';
 import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs';
 import {auditKinds,kindSQL,diff,recordChanges,accountChanges,appendAudit,auditView,auditDate} from './audit.mjs';
 const app=express();app.disable('x-powered-by');
+const proxyHops=process.env.TRUST_PROXY_HOPS||'0';if(!/^[01]$/.test(proxyHops))throw Error('TRUST_PROXY_HOPS must be 0 or 1');app.set('trust proxy',Number(proxyHops));
+app.use('/api',apiSecurity(originAllowlist()));
+const limits=authLimiters(),dummyHash=bcrypt.hashSync(randomBytes(24).toString('hex'),12);
 const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'});
 app.use((req,res,next)=>/^\/api\/[^/]+\/import(?:\/preview)?\/?$/.test(req.path)&&req.method==='POST'?importJson(req,res,next):normalJson(req,res,next));
 const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en',account_version:Number(u.account_version),last_login_at:u.last_login_at??null,created_at:u.created_at??null});
@@ -49,19 +53,22 @@ async function serialExists(module,payload,excludeId){
  const rows=await db.prepare("SELECT id,payload FROM records WHERE module='inventory'").all();
  return rows.some(r=>String(r.id)!==String(excludeId)&&normalizeSerial(JSON.parse(r.payload).serial)===serial);
 }
-app.post('/api/login',async(req,res)=>{
+app.post('/api/login',limits.login,async(req,res)=>{
  const {email,password,field}=req.body||{};
- if(typeof email!=='string'||typeof password!=='string'||email.length>254||Buffer.byteLength(password,'utf8')>4096)return fail(res,401,'Invalid credentials');
+ if(typeof email!=='string'||typeof password!=='string'||email.length>254||Buffer.byteLength(password,'utf8')>4096||(field!==undefined&&field!==''&&(typeof field!=='string'||!Object.hasOwn(modules,field))))return fail(res,401,'Invalid credentials');
  try{
+ const candidate=await db.prepare('SELECT * FROM users WHERE email=? COLLATE NOCASE').get(email.trim());
+ const matched=await bcrypt.compare(password,candidate?.password_hash||dummyHash);
+ if(!candidate||!candidate.active||!matched)throw accountError(401,'Invalid credentials');
  const result=await db.transaction(async()=>{
   await lockAccounts();
-  const user=await db.prepare('SELECT * FROM users WHERE email=? COLLATE NOCASE').get(String(email||'').trim());
-  if(!user||!user.active||!bcrypt.compareSync(String(password||''),user.password_hash))throw accountError(401,'Invalid credentials');
+  const user=await db.prepare('SELECT * FROM users WHERE id=?').get(candidate.id);
+  if(!user||!user.active||user.password_hash!==candidate.password_hash||user.email!==candidate.email)throw accountError(401,'Invalid credentials');
   if(field&&user.role!=='admin'&&field!==user.module)throw accountError(403,'This account is not assigned to that workspace');
   const token=randomBytes(32).toString('hex');await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(token),user.id,Date.now()+7*86400000);
   await db.prepare('UPDATE users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?').run(user.id);
   return {token,user:publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id))};
- });res.json(result);
+ });req.clearLoginLimit();res.json(result);
  }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 });
 async function auth(req,res,next){
@@ -78,20 +85,22 @@ app.get('/api/health',async(_req,res)=>res.json({ok:true,revision:process.env.RE
 app.use('/api',auth);
 app.get('/api/me',(req,res)=>res.json({user:publicUser(req.user),modules:req.user.role==='admin'?keys:[req.user.module]}));
 app.post('/api/logout',async(req,res)=>{await db.transaction(async()=>{await lockAccounts();await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.token))});res.json({ok:true})});
-app.post('/api/change-password',async(req,res)=>{
- const current=String(req.body?.currentPassword||''),replacement=String(req.body?.newPassword||'');
- if(!bcrypt.compareSync(current,req.user.password_hash))return fail(res,400,'Current password is incorrect');
+app.post('/api/change-password',limits.password,async(req,res)=>{
+ const current=req.body?.currentPassword,replacement=req.body?.newPassword;
+ if(typeof current!=='string'||Buffer.byteLength(current,'utf8')>4096)return fail(res,400,'Current password is incorrect');
  if(!validPassword(replacement))return fail(res,400,'New password must contain at least 10 characters and at most 72 UTF-8 bytes');
+ if(!await bcrypt.compare(current,req.user.password_hash))return fail(res,400,'Current password is incorrect');
  if(current===replacement)return fail(res,400,'Choose a different password');
+ const replacementHash=await bcrypt.hash(replacement,12);
  try{await db.transaction(async()=>{
   await lockAccounts();
   const fresh=await db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1').get(hash(req.token),Date.now());
   if(!fresh||fresh.password_hash!==req.user.password_hash)throw accountError(401,'Account changed. Sign in again.');
-  await db.prepare('UPDATE users SET password_hash=?,must_change_password=0,account_version=account_version+1 WHERE id=?').run(bcrypt.hashSync(replacement,12),req.user.id);
+  await db.prepare('UPDATE users SET password_hash=?,must_change_password=0,account_version=account_version+1 WHERE id=?').run(replacementHash,req.user.id);
   await db.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').run(req.user.id,hash(req.token));
   await accountAudit(req.user,fresh,'password changed');
  });}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
- res.json({user:publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id))});
+ req.clearPasswordLimit();res.json({user:publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id))});
 });
 app.patch('/api/me/locale',async(req,res)=>{
  if(!['en','fa','ps'].includes(req.body?.locale))return fail(res,400,'Unsupported language');
@@ -556,6 +565,6 @@ app.get('/api/:module/export',async(req,res)=>{
  const date=new Date().toISOString().slice(0,10);
  res.set('Cache-Control','no-store').set('X-Export-Count',String(records.length)).set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+module+'-'+format+'-'+date+'.csv"').send(csv);
 });
-app.use((err,_req,res,_next)=>{if(err.type==='entity.too.large')return fail(res,413,'Request is too large');if(err.type==='entity.parse.failed')return fail(res,400,'Invalid JSON request');console.error(err);fail(res,500,'Unexpected server error')});
+app.use((err,_req,res,_next)=>{if(err.type==='entity.too.large')return fail(res,413,'Request is too large');if(err.type==='entity.parse.failed')return fail(res,400,'Invalid JSON request');console.error('API error',String(err.code||err.name||'unknown').replace(/[^A-Za-z0-9_-]/g,'').slice(0,60));if(!res.headersSent)fail(res,500,'Unexpected server error');else _next(err)});
 if(process.env.NODE_ENV!=='test')app.listen(Number(process.env.PORT||4000),'0.0.0.0',()=>console.log('API listening on port '+(process.env.PORT||4000)));
 export default app;

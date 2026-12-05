@@ -7,8 +7,9 @@ export function recordFilters(module,query,user){
  if(!['active','archived','all'].includes(archive))throw Error('Invalid archive filter');
  if(user.role==='employee'&&archive!=='active')throw Object.assign(Error('Archive access requires a manager'),{httpStatus:403});
  const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%';
- const args=[module,pattern,pattern,status,status];
- let where="module=? AND (name LIKE ? ESCAPE '\\' OR external_key LIKE ? ESCAPE '\\') AND (?='' OR status=?)";
+ const args=[module];let where='module=?';
+ if(q){where+=" AND (name LIKE ? ESCAPE '\\' OR external_key LIKE ? ESCAPE '\\')";args.push(pattern,pattern)}
+ if(status){where+=' AND status=?';args.push(status)}
  if(archive==='active')where+=' AND archived_at IS NULL';
  if(archive==='archived')where+=' AND archived_at IS NOT NULL';
  if(assignment==='mine'){where+=' AND assigned_to=?';args.push(user.id)}
