@@ -2731,6 +2731,98 @@ export const messages=Object.freeze({
   "Review saved results for this department, newest first. Detailed reports are available during the retention period.": [
     "نتایج ذخیره‌شده این بخش را از جدیدترین بررسی کنید. جزئیات گزارش در مدت نگهداری در دسترس است.",
     "د څانګې خوندي پایلې له نوې څخه وګورئ. تفصیلي راپورونه د ساتنې په موده کې شته."
+  ],
+  "Home": [
+    "خانه",
+    "کور"
+  ],
+  "Team": [
+    "تیم",
+    "ټیم"
+  ],
+  "Workspaces": [
+    "بخش‌های کاری",
+    "کاري څانګې"
+  ],
+  "Organization administrator": [
+    "مدیر کل سازمان",
+    "د ادارې عمومي مدیر"
+  ],
+  "Back to workspaces": [
+    "بازگشت به بخش‌ها",
+    "څانګو ته ستون شئ"
+  ],
+  "SECURE WORKSPACE": [
+    "محیط کاری امن",
+    "خوندي کاري ځای"
+  ],
+  "Welcome back": [
+    "خوش آمدید",
+    "ښه راغلاست"
+  ],
+  "Sign in with the account provided by your administrator.": [
+    "با حسابی که مدیر برای شما ایجاد کرده است وارد شوید.",
+    "د مدیر له خوا درکړل شوي حساب سره ننوځئ."
+  ],
+  "Work area": [
+    "بخش کاری",
+    "کاري څانګه"
+  ],
+  "Your account determines your access. Choose a department or use your assigned workspace.": [
+    "حساب شما دسترسی را تعیین می‌کند. یک بخش یا بخش اختصاص‌یافته را انتخاب کنید.",
+    "ستاسې حساب لاسرسی ټاکي. یوه څانګه یا خپله ټاکل شوې څانګه وټاکئ."
+  ],
+  "Use assigned workspace": [
+    "استفاده از بخش اختصاص‌یافته",
+    "ټاکل شوې څانګه وکاروئ"
+  ],
+  "Connection settings": [
+    "تنظیمات اتصال",
+    "د اړیکې تنظیمات"
+  ],
+  "API address": [
+    "آدرس سرور",
+    "د سرور پته"
+  ],
+  "Use a trusted local or HTTPS server for development.": [
+    "برای توسعه از سرور محلی معتبر یا HTTPS استفاده کنید.",
+    "د پراختیا لپاره باوري محلي یا HTTPS سرور وکاروئ."
+  ],
+  "This build uses its configured secure server.": [
+    "این نسخه از سرور امن تنظیم‌شده استفاده می‌کند.",
+    "دا نسخه خپل ټاکل شوی خوندي سرور کاروي."
+  ],
+  "Contact your administrator for account access.": [
+    "برای دسترسی به حساب با مدیر تماس بگیرید.",
+    "حساب ته د لاسرسي لپاره له مدیر سره اړیکه ونیسئ."
+  ],
+  "Use a valid secure server address.": [
+    "آدرس معتبر و امن سرور را وارد کنید.",
+    "د سرور سمه خوندي پته دننه کړئ."
+  ],
+  "Your work today": [
+    "کارهای امروز شما",
+    "ستاسې نننۍ چارې"
+  ],
+  "Review your assigned work.": [
+    "کارهای واگذارشده را بررسی کنید.",
+    "خپلې سپارل شوې چارې وګورئ."
+  ],
+  "Review records in your department.": [
+    "سوابق بخش خود را بررسی کنید.",
+    "د خپلې څانګې ریکارډونه وګورئ."
+  ],
+  "Browse staff and workspace access.": [
+    "کارمندان و دسترسی بخش‌ها را مشاهده کنید.",
+    "کارکوونکي او د څانګو لاسرسی وګورئ."
+  ],
+  "My assignments": [
+    "واگذاری‌های من",
+    "زما سپارنې"
+  ],
+  "Total records": [
+    "تمام سوابق",
+    "ټول ریکارډونه"
   ]
 });
 
