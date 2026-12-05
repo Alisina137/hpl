@@ -34,6 +34,8 @@ db.exec('CREATE INDEX IF NOT EXISTS records_archive_lookup ON records(module,arc
 const auditColumns=db.prepare("PRAGMA table_info(audit)").all().map(column=>column.name);
 if(!auditColumns.includes('event_kind'))db.exec('ALTER TABLE audit ADD COLUMN event_kind TEXT');
 if(!auditColumns.includes('change_details'))db.exec('ALTER TABLE audit ADD COLUMN change_details TEXT');
+if(!auditColumns.includes('actor_name'))db.exec('ALTER TABLE audit ADD COLUMN actor_name TEXT');
+if(!auditColumns.includes('actor_role'))db.exec('ALTER TABLE audit ADD COLUMN actor_role TEXT');
 db.exec('CREATE INDEX IF NOT EXISTS audit_module_order ON audit(module,id); CREATE INDEX IF NOT EXISTS audit_record_order ON audit(module,record_id,id); CREATE INDEX IF NOT EXISTS audit_actor_order ON audit(module,actor_id,id);');
 const importColumns=db.prepare("PRAGMA table_info(imports)").all().map(column=>column.name);
 for(const [name,type] of [['job_key','TEXT'],['request_hash','TEXT'],['unchanged','INTEGER'],['superseded','INTEGER'],['row_report','TEXT'],['source_name','TEXT']])if(!importColumns.includes(name))db.exec('ALTER TABLE imports ADD COLUMN '+name+' '+type);

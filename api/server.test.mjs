@@ -1,7 +1,9 @@
 import {parseCSV} from './importer.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 const dir=mkdtempSync(join(tmpdir(),'fieldops-test-'));const port=44100+Math.floor(Math.random()*1000);
-const child=spawn(process.execPath,['api/server.mjs'],{cwd:process.cwd(),env:{...process.env,DB_PATH:join(dir,'db.sqlite'),PORT:String(port)},stdio:'ignore'});
+const env={...process.env,DB_PATH:join(dir,'db.sqlite'),PORT:String(port),NODE_ENV:'development',SEED_DEMO:'true',DEMO_PASSWORD:'DemoPass2026!'};
+if(!String(env.DATABASE_URL||'').startsWith('pg-mem://'))delete env.DATABASE_URL;
+const child=spawn(process.execPath,['api/server.mjs'],{cwd:process.cwd(),env,stdio:'ignore'});
 async function api(path,token,method='GET',body){if(method==='PATCH'&&/^\/users\/\d+$/.test(path)&&body&&!Object.hasOwn(body,'account_version')){const current=await api(path+'/impact',token);if(current.status===200)body={...body,account_version:current.data.user.account_version}}if(method==='PATCH'&&/\/records\/\d+(\/assign)?$/.test(path)&&body&&!Object.hasOwn(body,'version')){const current=await api(path.replace(/\/assign$/,''),token);if(current.status===200)body={...body,version:current.data.version}}const r=await fetch(`http://127.0.0.1:${port}/api${path}`,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()}}
 async function importCsv(module,token,csv){const preview=await api('/'+module+'/import/preview',token,'POST',{csv});if(preview.status!==200)return preview;return api('/'+module+'/import',token,'POST',{csv,previewToken:preview.data.previewToken,jobId:preview.data.jobId})}
 async function login(email,field){const r=await api('/login',null,'POST',{email,password:'DemoPass2026!',field});assert.equal(r.status,200);return r.data.token}

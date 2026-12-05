@@ -21,7 +21,9 @@ export function accountChanges(details){
  return [];
 }
 export async function appendAudit(db,{module,recordId=null,actorId,action,kind,details={}}){
- await db.prepare('INSERT INTO audit(module,record_id,actor_id,action,event_kind,change_details) VALUES(?,?,?,?,?,?)').run(module,recordId,actorId,action,kind,JSON.stringify(details));
+ const actor=await db.prepare('SELECT name,role FROM users WHERE id=?').get(actorId);
+ if(!actor)throw Error('Audit actor unavailable');
+ await db.prepare('INSERT INTO audit(module,record_id,actor_id,action,event_kind,change_details,actor_name,actor_role) VALUES(?,?,?,?,?,?,?,?)').run(module,recordId,actorId,action,kind,JSON.stringify(details),actor.name,actor.role);
 }
 function safeAction(action,module){
  const text=String(action||'');
@@ -36,7 +38,7 @@ export function auditView(row,user){
  const changes=Array.isArray(details.changes)?details.changes:[];
  const visibleChanges=employee?changes.filter(c=>['Status','Archived'].includes(c.field)):changes;
  const meta=employee?{}:Object.fromEntries(['accountId','jobId','count','inserted','updated','unchanged','rejected','superseded','format','archive','status','assignment','searchApplied','bom','releasedAssignments','passwordReset','reasonRecorded'].filter(k=>Object.hasOwn(details,k)).map(k=>[k,details[k]]));
- return {id:Number(row.id),module:row.module,record_id:row.record_id==null?null:Number(row.record_id),external_key:row.external_key??null,kind,action:safeAction(row.action,row.module),actor:employee?(self?'You':'Staff member'):row.actor,actor_id:employee?null:row.actor_id,created_at:row.created_at,changes:visibleChanges,meta,legacy:row.change_details==null};
+ return {id:Number(row.id),module:row.module,record_id:row.record_id==null?null:Number(row.record_id),external_key:row.external_key??null,kind,action:safeAction(row.action,row.module),actor:employee?(self?'You':'Staff member'):(row.actor_name||row.actor),actor_id:employee?null:row.actor_id,actor_role:employee?null:row.actor_role??null,actor_snapshot:employee?false:row.actor_name!=null,created_at:row.created_at,changes:visibleChanges,meta,legacy:row.change_details==null};
 }
 export function auditDate(value,end=false){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error('Use a valid date (YYYY-MM-DD)');

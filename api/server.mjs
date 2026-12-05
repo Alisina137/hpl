@@ -51,6 +51,7 @@ async function serialExists(module,payload,excludeId){
 }
 app.post('/api/login',async(req,res)=>{
  const {email,password,field}=req.body||{};
+ if(typeof email!=='string'||typeof password!=='string'||email.length>254||Buffer.byteLength(password,'utf8')>72)return fail(res,401,'Invalid credentials');
  try{
  const result=await db.transaction(async()=>{
   await lockAccounts();
@@ -76,7 +77,7 @@ function scope(req,res,next){
 app.get('/api/health',async(_req,res)=>res.json({ok:true,revision:process.env.RENDER_GIT_COMMIT||process.env.SOURCE_COMMIT||'local'}));
 app.use('/api',auth);
 app.get('/api/me',(req,res)=>res.json({user:publicUser(req.user),modules:req.user.role==='admin'?keys:[req.user.module]}));
-app.post('/api/logout',async(req,res)=>{await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.token));res.json({ok:true})});
+app.post('/api/logout',async(req,res)=>{await db.transaction(async()=>{await lockAccounts();await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.token))});res.json({ok:true})});
 app.post('/api/change-password',async(req,res)=>{
  const current=String(req.body?.currentPassword||''),replacement=String(req.body?.newPassword||'');
  if(!bcrypt.compareSync(current,req.user.password_hash))return fail(res,400,'Current password is incorrect');
@@ -254,10 +255,13 @@ async function auditPage(module,user,query,recordId=null){
 async function activity(req,res,module){
  if(req.user.role==='employee'||module==='accounts'&&req.user.role!=='admin')return fail(res,403,'Manager access required');
  try{
+  const response=await db.transaction(async()=>{
+  await lockAccounts();await verifySession(req);
   const result=await auditPage(module,req.user,req.query);
   const groups=await db.prepare('SELECT '+kindSQL+' AS kind,count(*) AS count FROM audit WHERE audit.module=? GROUP BY '+kindSQL).all(module);
   const actors=await db.prepare('SELECT users.id,users.name FROM audit JOIN users ON users.id=audit.actor_id WHERE audit.module=? GROUP BY users.id,users.name ORDER BY users.name,users.id LIMIT 100').all(module);
-  res.set('Cache-Control','no-store').json({...result,counts:Object.fromEntries(groups.map(r=>[r.kind,Number(r.count)])),actors});
+  return {...result,counts:Object.fromEntries(groups.map(r=>[r.kind,Number(r.count)])),actors};
+  });res.set('Cache-Control','no-store').json(response);
  }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 }
 app.get('/api/account-activity',async(req,res)=>activity(req,res,'accounts'));
@@ -277,18 +281,25 @@ app.get('/api/:module/records',async(req,res)=>{
  res.json({records,total,page});
 });
 app.get('/api/:module/records/:id',async(req,res)=>{
- const row=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
- if(!row||(row.archived_at&&req.user.role==='employee'))return fail(res,404,'Record not found');
- const restricted=req.user.role==='employee'&&String(row.assigned_to)!==String(req.user.id);
- const history=restricted?{events:[],total:0,page:1,pageSize:20}:await auditPage(req.params.module,req.user,{},row.id);
- res.set('Cache-Control','no-store').json({...recordView(row,req.params.module,req.user.role),history:history.events,historyTotal:history.total,historyRestricted:restricted});
+ if(!validId(req.params.id))return fail(res,404,'Record not found');
+ try{const result=await db.transaction(async()=>{
+  await lockAccounts();await verifySession(req);
+  const row=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
+  if(!row||(row.archived_at&&req.user.role==='employee'))throw accountError(404,'Record not found');
+  const restricted=req.user.role==='employee'&&String(row.assigned_to)!==String(req.user.id);
+  const history=restricted?{events:[],total:0}:await auditPage(req.params.module,req.user,{},row.id);
+  return {...recordView(row,req.params.module,req.user.role),history:history.events,historyTotal:history.total,historyRestricted:restricted};
+ });res.set('Cache-Control','no-store').json(result)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 });
 app.get('/api/:module/records/:id/history',async(req,res)=>{
  if(!validId(req.params.id))return fail(res,404,'Record not found');
- const row=await db.prepare('SELECT id,assigned_to,archived_at FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
- if(!row||(row.archived_at&&req.user.role==='employee'))return fail(res,404,'Record not found');
- if(req.user.role==='employee'&&String(row.assigned_to)!==String(req.user.id))return fail(res,403,'History is available only for your assigned records');
- res.set('Cache-Control','no-store').json(await auditPage(req.params.module,req.user,{page:req.query.page},row.id));
+ try{const result=await db.transaction(async()=>{
+  await lockAccounts();await verifySession(req);
+  const row=await db.prepare('SELECT id,assigned_to,archived_at FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
+  if(!row||(row.archived_at&&req.user.role==='employee'))throw accountError(404,'Record not found');
+  if(req.user.role==='employee'&&String(row.assigned_to)!==String(req.user.id))throw accountError(403,'History is available only for your assigned records');
+  return auditPage(req.params.module,req.user,{page:req.query.page},row.id);
+ });res.set('Cache-Control','no-store').json(result)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 });
 app.post('/api/:module/records',async(req,res)=>{
  const module=req.params.module;let row;
@@ -298,6 +309,7 @@ app.post('/api/:module/records',async(req,res)=>{
  let assigned=null;
  const value=req.body?.assigned_to;
  if(value!==undefined&&value!==null&&value!==''){
+  if(!validId(value))return fail(res,400,'Invalid employee ID');
   const employee=await db.prepare("SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'").get(value,module);
   if(!employee)return fail(res,404,'Active employee not found in this workspace');assigned=employee.id;
  }
@@ -325,6 +337,7 @@ async function stale(req,res){
  return res.status(409).json({error:'Record changed since you opened it. Review the latest record before saving.',code:'VERSION_CONFLICT',latest:recordView(row,req.params.module,req.user.role)});
 }
 app.patch('/api/:module/records/:id',async(req,res)=>{
+ if(!validId(req.params.id))return fail(res,404,'Record not found');
  const module=req.params.module, current=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,module);
  if(!current)return fail(res,404,'Record not found');
  if(req.user.role==='employee'&&String(current.assigned_to)!==String(req.user.id))return fail(res,403,'Only assigned records can be updated');
@@ -349,6 +362,7 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
   const value=req.body.assigned_to;
   if(value===''||value===null)assigned=null;
   else if(String(value)!==String(current.assigned_to)){
+   if(!validId(value))return fail(res,400,'Invalid employee ID');
    const employee=await db.prepare("SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'").get(value,module);
    if(!employee)return fail(res,404,'Active employee not found in this workspace');assigned=employee.id;
   }
@@ -358,7 +372,7 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
   if(assigned!=null&&!await eligibleAssignee(assigned,module))throw accountError(409,'Assignee is no longer eligible; reload this record');
   const result=await db.prepare('UPDATE records SET name=?,payload=?,status=?,assigned_to=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL'+(req.user.role==='employee'?' AND assigned_to=?':'')).run(row.name,JSON.stringify(row.payload),row.status,assigned,current.id,module,req.body.version,...(req.user.role==='employee'?[req.user.id]:[]));
   if(!result.changes)return false;
-  await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus+(reason?' — '+reason:''),kind:nextStatus===current.status?'record':'status',details:{changes:recordChanges(module,current,row),reasonRecorded:!!reason}});
+  await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus,kind:nextStatus===current.status?'record':'status',details:{changes:recordChanges(module,current,row),reasonRecorded:!!reason}});
   if((JSON.parse(current.payload).field_note||'')!==(row.payload.field_note||''))await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:'field note updated',kind:'record',details:{changes:[{field:'Field note',private:true}]}});
   if(String(assigned)!==String(current.assigned_to))await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:assigned==null?'unassigned':'assigned',kind:'assignment',details:{changes:[diff('Assignee ID',current.assigned_to==null?null:String(current.assigned_to),assigned==null?null:String(assigned))]}});
   return true;
@@ -368,12 +382,14 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
  res.json({ok:true,version:Number(current.version)+1});
 });
 app.patch('/api/:module/records/:id/assign',async(req,res)=>{
+ if(!validId(req.params.id))return fail(res,404,'Record not found');
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
  const target=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
  if(!target)return fail(res,404,'Record not found');
  if(target.archived_at)return fail(res,409,'Restore this record before assigning it');
  if(!checkVersion(req,res,target))return;
- const value=req.body.userId;
+ const value=req.body?.userId;
+ if(value!==null&&!validId(value))return fail(res,400,'Valid employee ID or null required');
  const user=value===null?null:await db.prepare("SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'").get(value,req.params.module);
  if(value!==null&&!user)return fail(res,404,'Active employee not found in this workspace');
  let changed;try{changed=await db.transaction(async()=>{
@@ -388,12 +404,13 @@ app.patch('/api/:module/records/:id/assign',async(req,res)=>{
 app.post('/api/:module/records/:id/:action',async(req,res,next)=>{
  const {module,id,action}=req.params;
  if(!['archive','restore'].includes(action))return next();
+ if(!validId(id))return fail(res,404,'Record not found');
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
  const current=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(id,module);
  if(!current)return fail(res,404,'Record not found');
  if(!checkVersion(req,res,current))return;
  const archiving=action==='archive';
- const reason=typeof req.body.reason==='string'?req.body.reason.trim():'';
+ const reason=typeof req.body?.reason==='string'?req.body.reason.trim():'';
  if(archiving&&(!reason||reason.length>500))return fail(res,400,'Archive reason is required (1–500 characters)');
  if(!archiving&&await serialExists(module,JSON.parse(current.payload),current.id))return fail(res,409,'Inventory serial number already exists');
  if(Boolean(current.archived_at)===archiving)return fail(res,409,archiving?'Record is already archived':'Record is already active');
@@ -402,7 +419,7 @@ app.post('/api/:module/records/:id/:action',async(req,res,next)=>{
   const invalidAssignee=!archiving&&current.assigned_to!=null&&!await eligibleAssignee(current.assigned_to,module);
   const result=await db.prepare('UPDATE records SET archived_at='+(archiving?'CURRENT_TIMESTAMP':'NULL')+(invalidAssignee?',assigned_to=NULL':'')+',version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=?').run(id,module,req.body.version);
   if(!result.changes)return false;
-  await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:archiving?'archived — '+reason:'restored',kind:'archive',details:{changes:[diff('Archived',!archiving,archiving)],reasonRecorded:!!reason}});
+  await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:archiving?'archived':'restored',kind:'archive',details:{changes:[diff('Archived',!archiving,archiving)],reasonRecorded:!!reason}});
   if(invalidAssignee)await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:'unassigned on restore — previous assignee #'+current.assigned_to,kind:'assignment',details:{changes:[diff('Assignee ID',String(current.assigned_to),null)]}});
   return true;
  });}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
@@ -464,7 +481,7 @@ app.post('/api/:module/import',async(req,res)=>{
    }else{
     const inserted=await db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status);id=inserted.lastInsertRowid;
    }
-   await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:(prior?'import updated':'import created')+(reason?' — '+reason:''),kind:'import',details:{changes:recordChanges(module,prior,row),jobId:Number(saved.lastInsertRowid),reasonRecorded:!!reason}});
+   await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:prior?'import updated':'import created',kind:'import',details:{changes:recordChanges(module,prior,row),jobId:Number(saved.lastInsertRowid),reasonRecorded:!!reason}});
   }
   await appendAudit(db,{module,actorId:req.user.id,action:'import completed — job '+saved.lastInsertRowid,kind:'import',details:{jobId:Number(saved.lastInsertRowid),...plan.counts}});
   return importResult(await db.prepare('SELECT * FROM imports WHERE id=? AND module=?').get(saved.lastInsertRowid,module));

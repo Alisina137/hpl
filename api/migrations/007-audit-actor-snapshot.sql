@@ -1,0 +1,3 @@
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS actor_name TEXT;
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS actor_role TEXT;
+INSERT INTO schema_migrations(version) VALUES (7) ON CONFLICT (version) DO NOTHING;
