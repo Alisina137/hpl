@@ -2715,6 +2715,22 @@ export const messages=Object.freeze({
   "Too many attempts. Try again later.": [
     "تلاش‌های بیش از حد. بعداً دوباره تلاش کنید.",
     "ډېرې هڅې. وروسته بیا هڅه وکړئ."
+  ],
+  "Report expired": [
+    "گزارش منقضی شده",
+    "راپور پای ته رسېدلی"
+  ],
+  "The import report retention period has expired.": [
+    "مدت نگهداری گزارش ورود داده پایان یافته است.",
+    "د واردولو راپور د ساتنې موده پای ته رسېدلې ده."
+  ],
+  "The import report retention period has expired. Counts remain available.": [
+    "مدت نگهداری گزارش پایان یافته است. آمار همچنان موجود است.",
+    "د راپور د ساتنې موده پای ته رسېدلې ده. شمېرې لا شته."
+  ],
+  "Review saved results for this department, newest first. Detailed reports are available during the retention period.": [
+    "نتایج ذخیره‌شده این بخش را از جدیدترین بررسی کنید. جزئیات گزارش در مدت نگهداری در دسترس است.",
+    "د څانګې خوندي پایلې له نوې څخه وګورئ. تفصیلي راپورونه د ساتنې په موده کې شته."
   ]
 });
 

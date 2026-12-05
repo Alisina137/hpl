@@ -1,3 +1,4 @@
+import {retentionDays,reportExpired} from './retention.mjs';
 import {apiSecurity,originAllowlist,authLimiters} from './security.mjs';
 import express from 'express';
 import bcrypt from 'bcryptjs';
@@ -12,6 +13,7 @@ import {auditKinds,kindSQL,diff,recordChanges,accountChanges,appendAudit,auditVi
 const app=express();app.disable('x-powered-by');
 const proxyHops=process.env.TRUST_PROXY_HOPS||'0';if(!/^[01]$/.test(proxyHops))throw Error('TRUST_PROXY_HOPS must be 0 or 1');app.set('trust proxy',Number(proxyHops));
 app.use('/api',apiSecurity(originAllowlist()));
+const reportDays=retentionDays();
 const limits=authLimiters(),dummyHash=bcrypt.hashSync(randomBytes(24).toString('hex'),12);
 const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'});
 app.use((req,res,next)=>/^\/api\/[^/]+\/import(?:\/preview)?\/?$/.test(req.path)&&req.method==='POST'?importJson(req,res,next):normalJson(req,res,next));
@@ -65,6 +67,7 @@ app.post('/api/login',limits.login,async(req,res)=>{
   const user=await db.prepare('SELECT * FROM users WHERE id=?').get(candidate.id);
   if(!user||!user.active||user.password_hash!==candidate.password_hash||user.email!==candidate.email)throw accountError(401,'Invalid credentials');
   if(field&&user.role!=='admin'&&field!==user.module)throw accountError(403,'This account is not assigned to that workspace');
+  await db.prepare('DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at<=? ORDER BY expires_at LIMIT 200)').run(Date.now());
   const token=randomBytes(32).toString('hex');await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(token),user.id,Date.now()+7*86400000);
   await db.prepare('UPDATE users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?').run(user.id);
   return {token,user:publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id))};
@@ -229,7 +232,7 @@ async function workspaceSummary(module,user){
  for(const row of grouped){const n=Number(row.count);total+=n;counts.set(row.status,(counts.get(row.status)||0)+n);if(row.assigned_to!=null)assigned+=n;if(String(row.assigned_to)===String(user.id))mine+=n}
  const last=user.role==='employee'?null:await db.prepare('SELECT id,module,actor_id,inserted,updated,rejected,unchanged,superseded,errors,source_name,created_at FROM imports WHERE module=? ORDER BY id DESC LIMIT 1').get(module);
  const archived=user.role==='employee'?0:Number((await db.prepare('SELECT count(*) count FROM records WHERE module=? AND archived_at IS NOT NULL').get(module)).count);
- return {total,archived,assigned,unassigned:total-assigned,myAssignments:mine,byStatus:[...counts].map(([status,count])=>({status,count})),lastImport:last?{...last,errors:JSON.parse(last.errors)}:null};
+ return {total,archived,assigned,unassigned:total-assigned,myAssignments:mine,byStatus:[...counts].map(([status,count])=>({status,count})),lastImport:last?{...last,errors:reportExpired(last.created_at,reportDays)?[]:JSON.parse(last.errors),report_expired:reportExpired(last.created_at,reportDays)}:null};
 }
 app.get('/api/overview',async(req,res)=>{
  if(req.user.role!=='admin')return fail(res,403,'Admin access required');
@@ -439,14 +442,15 @@ async function importPlan(module,csv,actorId){
  return buildImportPlan(module,csv,existing,actorId);
 }
 function importSummary(row){
+ const expired=reportExpired(row.created_at,reportDays);
  return {id:Number(row.id),module:row.module,actor:row.actor??null,source_name:row.source_name??null,created_at:row.created_at,
  inserted:Number(row.inserted),updated:Number(row.updated),rejected:Number(row.rejected),
  unchanged:row.unchanged==null?null:Number(row.unchanged),superseded:row.superseded==null?null:Number(row.superseded),
- report_available:row.row_report!=null||row.report_available===true||Number(row.report_available)===1,
+ report_expired:expired,report_available:!expired&&(row.row_report!=null||row.report_available===true||Number(row.report_available)===1),
  status:Number(row.rejected)>0?'completed_with_rejections':'completed'};
 }
 function importResult(row,replayed=false){
- return {...importSummary(row),jobId:row.job_key,errors:JSON.parse(row.errors),rows:row.row_report==null?null:JSON.parse(row.row_report),replayed};
+ const summary=importSummary(row);return {...summary,jobId:row.job_key,errors:summary.report_expired?[]:JSON.parse(row.errors),rows:summary.report_expired||row.row_report==null?null:JSON.parse(row.row_report),replayed};
 }
 const importJob=(key)=>db.prepare('SELECT * FROM imports WHERE job_key=?').get(key);
 function matchingJob(row,module,actorId,digest){
@@ -517,6 +521,7 @@ app.get('/api/:module/import/history/:id',async(req,res)=>{
 app.get('/api/:module/import/history/:id/report',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
  const row=await scopedImport(req);if(!row)return fail(res,404,'Import job not found');
+ if(reportExpired(row.created_at,reportDays))return fail(res,410,'The import report retention period has expired.');
  const full=row.row_report!=null;
  const rows=full?JSON.parse(row.row_report):JSON.parse(row.errors).map(e=>({line:e.line,action:'rejected',message:e.message}));
  const header=['report_type','line','external_key','name','action','duplicate','message'];

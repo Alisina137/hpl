@@ -12,7 +12,8 @@
     "test": "node --test api/*.test.mjs",
     "test:postgres": "node scripts/test-postgres.mjs",
     "db:migrate": "node api/migrate.mjs",
-    "db:bootstrap-admin": "node api/bootstrap-admin.mjs"
+    "db:bootstrap-admin": "node api/bootstrap-admin.mjs",
+    "test:performance": "node --test api/performance.test.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

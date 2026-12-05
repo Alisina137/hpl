@@ -53,6 +53,6 @@ export async function createPostgresDb(url){
   },
   close(){return pool.end()}
  };
- if(url.startsWith('pg-mem://')){await db.exec(await readFile(new URL('./schema-postgres.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/003-record-lifecycle.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/004-import-jobs.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/005-account-lifecycle.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/006-structured-audit.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/007-audit-actor-snapshot.sql',import.meta.url),'utf8'))}
+ if(url.startsWith('pg-mem://')){await db.exec(await readFile(new URL('./schema-postgres.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/003-record-lifecycle.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/004-import-jobs.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/005-account-lifecycle.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/006-structured-audit.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/007-audit-actor-snapshot.sql',import.meta.url),'utf8'));await db.exec('INSERT INTO schema_migrations(version) VALUES (8) ON CONFLICT (version) DO NOTHING')}
  return db;
 }

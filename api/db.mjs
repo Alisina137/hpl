@@ -33,6 +33,12 @@ const recordColumns=db.prepare("PRAGMA table_info(records)").all().map(column=>c
 if(!recordColumns.includes('version'))db.exec('ALTER TABLE records ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
 if(!recordColumns.includes('archived_at'))db.exec('ALTER TABLE records ADD COLUMN archived_at TEXT');
 db.exec('CREATE INDEX IF NOT EXISTS records_archive_lookup ON records(module,archived_at)');
+db.exec(`CREATE INDEX IF NOT EXISTS records_module_recent ON records(module,updated_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS records_active_recent ON records(module,updated_at DESC,id DESC) WHERE archived_at IS NULL;
+CREATE INDEX IF NOT EXISTS records_active_assignee_recent ON records(module,assigned_to,updated_at DESC,id DESC) WHERE archived_at IS NULL;
+CREATE INDEX IF NOT EXISTS records_active_status_recent ON records(module,status,updated_at DESC,id DESC) WHERE archived_at IS NULL;
+CREATE INDEX IF NOT EXISTS sessions_user_expiry ON sessions(user_id,expires_at);
+CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);`);
 const auditColumns=db.prepare("PRAGMA table_info(audit)").all().map(column=>column.name);
 if(!auditColumns.includes('event_kind'))db.exec('ALTER TABLE audit ADD COLUMN event_kind TEXT');
 if(!auditColumns.includes('change_details'))db.exec('ALTER TABLE audit ADD COLUMN change_details TEXT');
