@@ -19,6 +19,14 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api(`/logistics/records/${id}/assign`,admin,'PATCH',{userId:user.id})).status,200);
  assert.equal((await api(`/logistics/records/${id}`,logistics,'PATCH',{status:'Delivered'})).status,200);
  assert.equal((await api(`/logistics/records/${id}`,logistics,'PATCH',{name:'Unauthorized rename',status:'Delivered'})).status,403);
+ // Phase 2A: reject backwards employee changes, require a recovery reason,
+ // and reject assigning a manager rather than an active employee.
+ assert.equal((await api(`/logistics/records/${id}`,logistics,'PATCH',{status:'Pending'})).status,400);
+ assert.equal((await api(`/logistics/records/${id}`,admin,'PATCH',{status:'In transit'})).status,400);
+ assert.equal((await api(`/logistics/records/${id}`,admin,'PATCH',{status:'In transit',reason:'Correction verified'})).status,200);
+ const manager=await api('/users',admin,'POST',{name:'Logistics manager',email:'manager@example.test',password:'TemporaryPass2026!',role:'manager',module:'logistics'});
+ assert.equal(manager.status,201);
+ assert.equal((await api(`/logistics/records/${id}/assign`,admin,'PATCH',{userId:manager.data.id})).status,404);
  const opsRecord=(await api('/operations/records',admin)).data.records[0];
  const opsUser=(await api('/users',admin)).data.find(x=>x.email==='operations@demo.local');
  assert.equal((await api(`/operations/records/${opsRecord.id}/assign`,admin,'PATCH',{userId:opsUser.id})).status,200);

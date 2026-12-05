@@ -2,7 +2,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {db} from './db.mjs';
-import {modules,keys} from './modules.mjs';
+import {modules,keys,statusChoices,requiresReason} from './modules.mjs';
 import {parseCSV,validateRow} from './importer.mjs';
 const app=express();app.disable('x-powered-by');app.use(express.json({limit:'1mb'}));
 const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en'});
@@ -84,7 +84,7 @@ app.get('/api/:module/records',async(req,res)=>{
  const args=[req.params.module,`%${q.replace(/[\\%_]/g,'\\$&')}%`,`%${q.replace(/[\\%_]/g,'\\$&')}%`,status,status];
  const filter="module=? AND (name LIKE ? ESCAPE '\\' OR external_key LIKE ? ESCAPE '\\') AND (?='' OR status=?)";
  const total=Number((await db.prepare(`SELECT count(*) count FROM records WHERE ${filter}`).get(...args)).count);
- const records=(await db.prepare(`SELECT * FROM records WHERE ${filter} ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?`).all(...args,(page-1)*20)).map(r=>({...r,payload:JSON.parse(r.payload)}));
+ const records=(await db.prepare(`SELECT * FROM records WHERE ${filter} ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?`).all(...args,(page-1)*20)).map(r=>({...r,payload:JSON.parse(r.payload),allowed_statuses:statusChoices(req.params.module,r.status,req.user.role),reason_statuses:statusChoices(req.params.module,r.status,req.user.role).filter(next=>requiresReason(req.params.module,r.status,next))}));
  res.json({records,total,page});
 });
 app.post('/api/:module/records',async(req,res)=>{
@@ -103,19 +103,26 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
  if(req.user.role==='employee'&&current.assigned_to!==req.user.id)return fail(res,403,'Only assigned records can be updated');
  if(req.user.role==='employee'){
   if(!req.body||Object.keys(req.body).some(key=>key!=='status')||!Object.hasOwn(req.body,'status'))return fail(res,403,'Employees may update status only');
-  if(module==='operations'){
-   const steps=modules.operations.statuses;
-   if(steps.indexOf(req.body.status)!==steps.indexOf(current.status)+1)return fail(res,400,'Choose the next status in the workflow');
-  }
+  if(!statusChoices(module,current.status,req.user.role).includes(req.body.status))return fail(res,400,'Choose the next status in the workflow');
  }
+ const nextStatus=req.body?.status??current.status;
+ const reason=String(req.body?.reason||'').trim().slice(0,500);
+ if(nextStatus!==current.status&&!statusChoices(module,current.status,req.user.role).includes(nextStatus))return fail(res,400,'Invalid status transition');
+ if(nextStatus!==current.status&&requiresReason(module,current.status,nextStatus)&&!reason)return fail(res,400,'A reason is required to move a record back or recover it');
  let row;try{row=validateRow(module,{...JSON.parse(current.payload),...req.body,external_key:current.external_key,name:req.body?.name??current.name,status:req.body?.status??current.status})}catch(e){return fail(res,400,e.message)}
- await db.prepare('UPDATE records SET name=?,payload=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(row.name,JSON.stringify(row.payload),row.status,current.id);
- await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,'updated');res.json({ok:true});
+ const changed=await db.transaction(async()=>{
+  const result=await db.prepare('UPDATE records SET name=?,payload=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND status=?'+(req.user.role==='employee'?' AND assigned_to=?':'')).run(row.name,JSON.stringify(row.payload),row.status,current.id,module,current.status,...(req.user.role==='employee'?[req.user.id]:[]));
+  if(!result.changes)return false;
+  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus+(reason?' — '+reason:''));
+  return true;
+ });
+ if(!changed)return fail(res,409,'Record changed; refresh before updating');
+ res.json({ok:true});
 });
 app.patch('/api/:module/records/:id/assign',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
  const target=await db.prepare('SELECT id FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
- const user=await db.prepare('SELECT id FROM users WHERE id=? AND module=? AND active=1').get(req.body?.userId,req.params.module);
+ const user=await db.prepare('SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'').get(req.body?.userId,req.params.module);
  if(!target||!user)return fail(res,404,'Record or employee not found in this workspace');
  await db.prepare('UPDATE records SET assigned_to=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(user.id,target.id);
  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(req.params.module,target.id,req.user.id,'assigned');res.json({ok:true});

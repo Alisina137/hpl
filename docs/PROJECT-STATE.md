@@ -9,3 +9,8 @@
 - Online prerequisites: Neon project connection, controlled migration and bootstrap, HTTPS API, web URL, Expo EAS preview build, EAS project link, environment values, cross-platform role denial and assigned-update checks. No live release is verified yet. Phase 2 remains gated on completion of these checks.
 - Database provider: user selected Neon for review. Connection and specific project are pending; use no paid service without a clear cost decision.
 - Next step: integrate the verified source into remote main, inspect CI, then configure persistent database/API/web/mobile review services and test the full journey.
+
+## Phase 2A — Department workflow foundation
+- Review deployment reported working by owner: Neon hpl-review, Render hpl-review, Netlify ali137-hpl-review, Android EAS preview. Full P1 acceptance not independently verified.
+- Introduce domain transition rules and manager-only terminal/recovery decisions; manager recovery requires a reason recorded in audit. Expose allowed choices in both clients. Active same-department employees only for assignment. Extend domain fields and remove login demo prefill/display.
+- No database migration needed for these additive JSON fields. Phase 2 remains open: mandatory typed validation, inventory serial uniqueness, archive/restore, durable record versions, import interaction, pagination/mobile detail UX, full A02/A03 tests and hosted manual checks. Existing Phase 1 checks remain tracked. CI and deployed behavior must be verified after delivery.
