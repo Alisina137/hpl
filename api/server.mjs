@@ -10,7 +10,7 @@ import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs
 const app=express();app.disable('x-powered-by');
 const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'});
 app.use((req,res,next)=>/^\/api\/[^/]+\/import(?:\/preview)?\/?$/.test(req.path)&&req.method==='POST'?importJson(req,res,next):normalJson(req,res,next));
-const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en',account_version:Number(u.account_version),last_login_at:u.last_login_at??null});
+const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en',account_version:Number(u.account_version),last_login_at:u.last_login_at??null,created_at:u.created_at??null});
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const fail=(res,code,message)=>res.status(code).json({error:message});
 const realPostgres=Boolean(process.env.DATABASE_URL&&!process.env.DATABASE_URL.startsWith('pg-mem://'));
@@ -130,7 +130,7 @@ app.get('/api/users/directory',async(req,res)=>{
  if(state==='inactive')clauses.push('active=0');
  if(state==='pending')clauses.push('active=1 AND must_change_password=1');
  if(role!=='all'){clauses.push('role=?');args.push(role)}
- if(q){const pattern='%'+q.toLowerCase().replace(/[\\%_]/g,'\\app.get('/api/users',async(req,res)=>{')+'%';clauses.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(email) LIKE ? ESCAPE '\\')");args.push(pattern,pattern)}
+ if(q){const pattern='%'+q.toLowerCase().replace(/[\\%_]/g,ch=>'\\'+ch)+'%';clauses.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(email) LIKE ? ESCAPE '\\')");args.push(pattern,pattern)}
  const where=clauses.join(' AND '),size=20,total=Number((await db.prepare('SELECT count(*) count FROM users WHERE '+where).get(...args)).count);
  const page=Math.min(Math.max(1,Math.ceil(total/size)),Math.max(1,Number.parseInt(req.query.page,10)||1));
  const rows=await db.prepare('SELECT * FROM users WHERE '+where+' ORDER BY LOWER(name),id LIMIT 20 OFFSET ?').all(...args,(page-1)*size);

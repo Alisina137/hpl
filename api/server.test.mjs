@@ -155,7 +155,7 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api('/support/export/preview?q=EXPORT-SAFE&archive=all',admin)).data.total,1);
  const emptyExport=await fetchCsv('/support/export?q=NO-MATCH-FIXTURE&format=import',admin);assert.equal(emptyExport.status,200);assert.equal(parseCSV(await emptyExport.text()).rows.length,0);
  const created=await api('/users',admin,'POST',{name:'New Operations Employee',email:'new-ops@example.test',password:'TemporaryPass2026!',role:'employee',module:'operations'});
- assert.equal(created.status,201);assert.equal(created.data.must_change_password,true);
+ assert.equal(created.status,201);assert.equal(created.data.must_change_password,true);assert.ok(created.data.created_at);assert.equal(created.data.password,undefined);assert.equal(created.data.password_hash,undefined);
  const first=await api('/login',null,'POST',{email:'new-ops@example.test',password:'TemporaryPass2026!',field:'operations'});
  const provisional=first.data.token;
  assert.equal((await api('/operations/records',provisional)).status,403);
