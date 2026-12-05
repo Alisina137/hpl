@@ -38,6 +38,14 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   const worker=await login('operations@demo.local'),boss=await login('manager@example.test'),admin=await login('admin@demo.local');
   const own=await get('/operations/dashboard',worker);assert.equal(own.counts.all,3);assert.equal(own.counts.dueToday,1);assert.equal(own.counts.overdue,1);assert.equal(own.counts.finished,1);assert.equal(own.staff,null);assert.deepEqual(own.workload,[]);
   for(const metric of ['all','dueToday','overdue','finished','attention','inProgress']){const list=await get('/operations/dashboard-records?metric='+metric,worker);assert.equal(list.total,own.counts[metric]);assert.ok(list.records.every(r=>String(r.assigned_to)===String(employee.id)&&!r.archived_at))}
+  const employeeCalendar=await get('/operations/mobile-calendar?month='+today.slice(0,7),worker);assert.equal(employeeCalendar.days[today].total,1);
+  const managerCalendar=await get('/operations/mobile-calendar?month='+today.slice(0,7),boss);assert.equal(managerCalendar.days[today].total,3);
+  const dayList=await get('/operations/mobile-records?date='+today+'&assignment=all',worker);assert.equal(dayList.total,1);assert.equal(dayList.records[0].external_key,'A');
+  assert.equal((await get('/operations/mobile-records?date='+today,boss)).total,3);
+  await get('/support/mobile-calendar?month='+today.slice(0,7),boss,403);
+  await get('/inventory/mobile-calendar?month='+today.slice(0,7),admin,400);
+  await get('/operations/mobile-calendar?month=2026-13',boss,400);
+  await get('/operations/mobile-records?date=2026-02-30',boss,400);
   const dept=await get('/operations/dashboard',boss);assert.equal(dept.counts.all,5);assert.equal(dept.counts.unassigned,1);assert.equal(dept.staff.employees,2);assert.equal(dept.workload[0].outstanding,2);
   const org=await get('/mobile-dashboard',admin);assert.equal(org.counts.all,5);assert.equal(org.departments.operations.counts.dueToday,3);assert.equal(Object.keys(org.departments).length,5);
   const mobile=await get('/operations/mobile-records?metric=all&assignment=all&sort=name',worker);assert.equal(mobile.total,3);assert.deepEqual(mobile.records.map(r=>r.external_key),['A','B','C']);
