@@ -1,10 +1,10 @@
-import {colors,spacing,radius,type,size} from '../../theme/tokens';
+import {colors} from '../../theme/tokens';
 import {localizedMessage} from '../../../localization';
-import {tr,formatKabul,formatNumber,auditAction,auditValue,isRTL} from '../../../localization';
-import {Loading,Spinner,BusyLabel,Reveal} from '../../../Loading';
+import {tr,formatKabul,formatNumber,auditAction,auditValue} from '../../../localization';
+import {Reveal} from '../../../Loading';
 import {HistorySkeleton} from '../../../Skeleton';
 import React,{useEffect,useState} from 'react';
-import {View,Pressable,StyleSheet,ActivityIndicator} from 'react-native';
+import {View,Pressable,StyleSheet} from 'react-native';
 import {Text} from '../../../typography';
 const stamp=value=>{if(!value)return 'Not recorded';const date=new Date(/Z$|[+-]\d\d:\d\d$/.test(value)?value:value.replace(' ','T')+'Z');return Number.isNaN(date.getTime())?'Not recorded':new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kabul',dateStyle:'medium',timeStyle:'short'}).format(date)};
 const fmt=value=>value==null||value===''?'—':typeof value==='boolean'?(value?'Yes':'No'):String(value);

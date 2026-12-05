@@ -1,8 +1,8 @@
 import {useReducedMotion} from './src/theme/motion';
 import {colors,motion} from './src/theme/tokens';
 import {tr} from './localization';
-import React,{useEffect,useRef,useState,createContext,useContext} from 'react';
-import {AccessibilityInfo,Animated,Easing,StyleSheet,View} from 'react-native';
+import React,{useEffect,useRef,createContext,useContext} from 'react';
+import {Animated,Easing,StyleSheet,View} from 'react-native';
 const Opacity=createContext(1);
 export function SkeletonGroup({children,label='Loading data',style,lang='en'}){
  const opacity=useRef(new Animated.Value(1)).current,reduce=useReducedMotion();

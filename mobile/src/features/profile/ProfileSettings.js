@@ -1,11 +1,11 @@
 import {ActionButton} from '../../components/ui';
-import {colors,spacing,radius,type,size} from '../../theme/tokens';
+import {colors} from '../../theme/tokens';
 import {localizedMessage} from '../../../localization';
-import {tr,language,isRTL,formatKabul,formatNumber,localizedFieldValue,localizedCount} from '../../../localization';
-import {Loading,Spinner,BusyLabel,Reveal} from '../../../Loading';
+import {tr,formatKabul,formatNumber} from '../../../localization';
+import {Reveal} from '../../../Loading';
 import {SessionSkeleton} from '../../../Skeleton';
 import React,{useEffect,useState} from 'react';
-import {View,ScrollView,Pressable,StyleSheet,Alert,ActivityIndicator} from 'react-native';
+import {View,ScrollView,Pressable,StyleSheet,Alert} from 'react-native';
 import {Text} from '../../../typography';
 import PasswordField from '../../../PasswordField';
 const labels={en:{profile:'Account settings',language:'Language',security:'Security',current:'Current password',next:'New password',confirm:'Confirm password',save:'Save new password',signout:'Sign out'},fa:{profile:'تنظیمات حساب',language:'زبان',security:'امنیت',current:'رمز عبور فعلی',next:'رمز عبور جدید',confirm:'تأیید رمز عبور',save:'ثبت رمز عبور جدید',signout:'خروج'},ps:{profile:'د حساب تنظیمات',language:'ژبه',security:'امنیت',current:'اوسنی پټنوم',next:'نوی پټنوم',confirm:'پټنوم تایید کړئ',save:'نوی پټنوم خوندي کړئ',signout:'وتل'}};

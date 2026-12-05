@@ -20,3 +20,13 @@ test('record editing presentation honors scope, assignment, archive and allowed 
  assert.equal(canUpdateRecord({id:7,role:'employee',module:'operations'},record),true);assert.equal(canUpdateRecord({id:8,role:'employee',module:'operations'},record),false);assert.equal(canUpdateRecord({id:7,role:'employee',module:'support'},record),false);assert.equal(canUpdateRecord({role:'manager',module:'support'},record),false);assert.equal(canUpdateRecord({role:'manager',module:'operations'},record),true);assert.equal(canUpdateRecord({role:'admin'},record),true);assert.equal(canUpdateRecord({role:'admin'},{...record,archived_at:'2026-01-01'}),false);
  assert.equal(isDirty(record,'Assigned','note',''),false);assert.equal(isDirty(record,'Assigned','new',''),true);assert.equal(canSaveUpdate(record,'Open','note','',false,false),false);assert.equal(canSaveUpdate(record,'Open','note','reason',false,false),true);assert.equal(canSaveUpdate(record,'Completed','note','',false,false),false);assert.equal(canSaveUpdate(record,'In progress','note','',false,true),false);assert.equal(canSaveUpdate(record,'Assigned','new','',false,false),true);
 });
+
+test('session and list API services keep existing local storage and canonical query contracts',async()=>{
+ const {parseStoredSession,sessionKey}=await import('../mobile/src/services/session.js');
+ const {recordListPath,apiUrl}=await import('../mobile/src/services/api.js');
+ const token='a'.repeat(64),stored={server:'https://hpl-review.onrender.com',token};
+ assert.equal(sessionKey,'fieldops-auth');assert.deepEqual(parseStoredSession(JSON.stringify(stored)),stored);
+ for(const input of ['bad','null','{}',JSON.stringify({...stored,token:'invalid'}),JSON.stringify({...stored,server:'file:///tmp/x'})])assert.equal(parseStoredSession(input),null);
+ const url=new URL(recordListPath('operations',{search:'Kabul & test',status:'In progress',tab:'mine',page:2}),'https://example.test');
+ assert.equal(url.pathname,'/operations/records');assert.equal(url.searchParams.get('q'),'Kabul & test');assert.equal(url.searchParams.get('status'),'In progress');assert.equal(url.searchParams.get('assignment'),'mine');assert.equal(url.searchParams.get('page'),'2');assert.equal(apiUrl('https://example.test/','/me'),'https://example.test/api/me');
+});

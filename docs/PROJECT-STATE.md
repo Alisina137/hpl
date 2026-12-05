@@ -138,3 +138,5 @@
 
 ## Phase 6A — Mobile foundation
 - Started Phase 6 mobile expansion per docs/MOBILE-PHASE-6-ROADMAP.md. Extracted Expo root, controller, authentication screens, workspace metrics, record list/card/detail, profile/history feature modules and header/bottom navigation. Added shared theme tokens, buttons/chips/cards, semantic status badges, labels and pure permission/dirty/transition presentation helpers. Central reduced-motion preference prevents late reveal flash; preserves structural skeletons and 180ms motion. Mobile field schema mirrored with regression against API. Existing tabs and backend preserved, no new dependency or native runtime change; Expo Router deferred to 6B to review compatibility. No Netlify/OTA release. CI and actual device verification pending.
+
+- Centralized mobile request construction and saved-session validation in service modules with query and stored-session regression coverage. Trimmed extracted component imports. No backend behavior changes.
