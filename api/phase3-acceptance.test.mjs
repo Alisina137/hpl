@@ -76,6 +76,7 @@ test('A04: complete ingestion, durable reports, export and concurrent confirmati
  const h='external_key,name,channel,description\r\n';
  assert.equal((await preview('support',h+'A,B,Email,C',token)).status,403);assert.equal((await history('support',token)).status,403);
  assert.equal((await fetch(base+'/support/export',{headers:{Authorization:'Bearer '+token}})).status,403);
+ const activity=await request('/support/activity?kind=import',admin);assert.equal(activity.status,200);assert.ok(activity.data.events.some(e=>e.meta.jobId&&e.kind==='import'));assert.equal((await request('/support/activity',token)).status,403);
  const before=(await history('support')).data.total;
  const same=h+'A04-RACE-SAME,Same,Email,Test';
  const samePreview=await preview('support',same);assert.equal(samePreview.status,200);
