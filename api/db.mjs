@@ -31,6 +31,10 @@ const recordColumns=db.prepare("PRAGMA table_info(records)").all().map(column=>c
 if(!recordColumns.includes('version'))db.exec('ALTER TABLE records ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
 if(!recordColumns.includes('archived_at'))db.exec('ALTER TABLE records ADD COLUMN archived_at TEXT');
 db.exec('CREATE INDEX IF NOT EXISTS records_archive_lookup ON records(module,archived_at)');
+const auditColumns=db.prepare("PRAGMA table_info(audit)").all().map(column=>column.name);
+if(!auditColumns.includes('event_kind'))db.exec('ALTER TABLE audit ADD COLUMN event_kind TEXT');
+if(!auditColumns.includes('change_details'))db.exec('ALTER TABLE audit ADD COLUMN change_details TEXT');
+db.exec('CREATE INDEX IF NOT EXISTS audit_module_order ON audit(module,id); CREATE INDEX IF NOT EXISTS audit_record_order ON audit(module,record_id,id); CREATE INDEX IF NOT EXISTS audit_actor_order ON audit(module,actor_id,id);');
 const importColumns=db.prepare("PRAGMA table_info(imports)").all().map(column=>column.name);
 for(const [name,type] of [['job_key','TEXT'],['request_hash','TEXT'],['unchanged','INTEGER'],['superseded','INTEGER'],['row_report','TEXT'],['source_name','TEXT']])if(!importColumns.includes(name))db.exec('ALTER TABLE imports ADD COLUMN '+name+' '+type);
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS imports_job_key_unique ON imports(job_key); CREATE INDEX IF NOT EXISTS imports_module_history ON imports(module,id);');

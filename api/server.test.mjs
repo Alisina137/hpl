@@ -112,6 +112,8 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
   assert.equal((await api(route,employeeToken,'PATCH',{version,status:illegal})).status,400,module);
   const updated=await api(route,employeeToken,'PATCH',{version,status:next,field_note:'Mobile acceptance note'});assert.equal(updated.status,200,module);
   const reviewed=await api(route,managerToken);assert.equal(reviewed.data.status,next);assert.equal(reviewed.data.payload.field_note,'Mobile acceptance note');assert.ok(reviewed.data.history.some(e=>e.action==='assigned'));assert.ok(reviewed.data.history.some(e=>e.action==='field note updated'));
+  const activity=await api('/'+module+'/activity?kind=status&record='+result.data.id,managerToken);assert.equal(activity.status,200);assert.equal(activity.data.total,1);assert.ok(activity.data.events[0].changes.some(c=>c.field==='Status'&&c.after===next));assert.equal(activity.data.events[0].actor,'Test Employee');
+  const employeeHistory=await api(route+'/history',employeeToken);assert.equal(employeeHistory.status,200);assert.ok(employeeHistory.data.events.every(e=>e.actor==='You'||e.actor==='Staff member'));assert.ok(employeeHistory.data.events.every(e=>e.actor_id===null));assert.ok(!JSON.stringify(employeeHistory.data).includes('Mobile acceptance note'));assert.equal((await api('/'+module+'/activity',employeeToken)).status,403);
   assert.equal((await api(route,managerToken,'PATCH',{version,name:'Stale edit'})).status,409);
   const other=module==='operations'?'logistics':'operations';assert.equal((await api('/'+other+'/records',managerToken)).status,403);assert.equal((await api('/'+other+'/records',employeeToken)).status,403);
   const scopedDirectory=await api('/users/directory?module='+module,managerToken);assert.equal(scopedDirectory.status,200);assert.ok(scopedDirectory.data.members.every(u=>u.module===module));assert.equal((await api('/users/directory?module='+other,managerToken)).status,403);assert.equal((await api('/users/directory?module=all',managerToken)).status,403);
@@ -121,6 +123,7 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
   assert.equal((await api('/users/'+emp.data.id,managerToken,'PATCH',{active:false,account_version:1})).status,403);
   const managerExport=await api('/'+module+'/export/preview?q='+key+'&assignment=assigned',managerToken);assert.equal(managerExport.status,200);assert.equal(managerExport.data.total,1);assert.equal((await api('/'+other+'/export/preview',managerToken)).status,403);
   const unassigned=await api(route+'/assign',managerToken,'PATCH',{version:updated.data.version,userId:null});assert.equal(unassigned.status,200);
+  assert.equal((await api(route+'/history',employeeToken)).status,403);const noHistory=await api(route,employeeToken);assert.equal(noHistory.data.historyRestricted,true);assert.deepEqual(noHistory.data.history,[]);assert.equal((await api('/'+other+'/activity',managerToken)).status,403);
   assert.equal((await api(route,employeeToken,'PATCH',{version:updated.data.version,field_note:'Unauthorized'})).status,403);
   const archived=await api(route+'/archive',managerToken,'POST',{version:unassigned.data.version,reason:'Acceptance complete'});assert.equal(archived.status,200);
   assert.equal((await api('/'+module+'/records?q='+key,managerToken)).data.total,0);
@@ -138,6 +141,7 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  const fetchCsv=async(path,token)=>fetch('http://127.0.0.1:'+port+'/api'+path,{headers:{Authorization:'Bearer '+token}});
  const exported=await fetchCsv('/support/export?'+exportQuery,admin);assert.equal(exported.status,200);assert.equal(exported.headers.get('x-export-count'),'21');
  const csvOutput=parseCSV(await exported.text());assert.equal(csvOutput.rows.length,21);assert.deepEqual(csvOutput.headers,exportPreview.data.fields);
+ const allActivity=await api('/support/activity',admin);assert.equal(allActivity.status,200);assert.ok(allActivity.data.total>20);assert.equal(allActivity.data.events.length,20);const secondActivity=await api('/support/activity?page=2',admin);assert.ok(!allActivity.data.events.some(e=>secondActivity.data.events.some(b=>b.id===e.id)));assert.equal((await api('/support/activity?from=2026-02-30',admin)).status,400);assert.equal((await api('/support/activity?kind=invalid',admin)).status,400);assert.equal((await api('/support/activity?kind=export',admin)).data.total,1);assert.equal((await api('/account-activity',admin)).status,200);
  const exportedHistory=await api('/support/export/history',admin);assert.equal(exportedHistory.data.total,1);assert.equal(exportedHistory.data.events[0].count,21);assert.equal(exportedHistory.data.events[0].searchApplied,true);
  assert.equal((await api('/support/export/preview?archive=invalid',admin)).status,400);
  assert.equal((await api('/support/export/preview?format=invalid',admin)).status,400);

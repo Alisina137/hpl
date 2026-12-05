@@ -7,6 +7,7 @@ import {validateRow} from './importer.mjs';
 import {buildImportPlan,publicPreview} from './import-preview.mjs';
 import {recordFilters} from './record-filters.mjs';
 import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs';
+import {auditKinds,kindSQL,diff,recordChanges,accountChanges,appendAudit,auditView,auditDate} from './audit.mjs';
 const app=express();app.disable('x-powered-by');
 const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'});
 app.use((req,res,next)=>/^\/api\/[^/]+\/import(?:\/preview)?\/?$/.test(req.path)&&req.method==='POST'?importJson(req,res,next):normalJson(req,res,next));
@@ -24,7 +25,10 @@ function validPassword(value){return typeof value==='string'&&value.length>=10&&
 const validId=value=>/^[1-9][0-9]{0,14}$/.test(String(value));
 async function accountAudit(actor,subject,action,details={}){
  const module=subject.module||'accounts';
- await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,null,actor.id,'account '+action+' — '+JSON.stringify({accountId:String(subject.id),...details}));
+ const changes=accountChanges(details);
+ if(action==='created')changes.push(diff('Role',null,subject.role),diff('Workspace',null,subject.module),diff('Active',null,Boolean(subject.active)));
+ if(action==='language changed')changes.push(diff('Language',details.before,details.after));
+ await appendAudit(db,{module,actorId:actor.id,action:'account '+action+' — '+JSON.stringify({accountId:String(subject.id),...details}),kind:'account',details:{accountId:String(subject.id),changes,...Object.fromEntries(['releasedAssignments','passwordReset','count'].filter(k=>Object.hasOwn(details,k)).map(k=>[k,details[k]]))}});
 }
 async function eligibleAssignee(id,module){if(!validId(id))return null;return db.prepare("SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'").get(id,module)}
 async function releaseAssignments(target,actor){
@@ -32,7 +36,7 @@ async function releaseAssignments(target,actor){
  // Version increment invalidates any form opened before account access changed.
  for(const row of rows){
   const result=await db.prepare('UPDATE records SET assigned_to=NULL,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND assigned_to=? AND archived_at IS NULL').run(row.id,target.id);
-  if(result.changes)await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(row.module,row.id,actor.id,'unassigned — account access changed; previous assignee #'+target.id);
+  if(result.changes)await appendAudit(db,{module:row.module,recordId:row.id,actorId:actor.id,action:'unassigned — account access changed; previous assignee #'+target.id,kind:'assignment',details:{changes:[diff('Assignee ID',String(target.id),null)]}});
  }
  return rows.length;
 }
@@ -222,7 +226,44 @@ app.get('/api/overview',async(req,res)=>{
  const summaries=await Promise.all(keys.map(async key=>[key,await workspaceSummary(key,req.user)]));
  res.json(Object.fromEntries(summaries));
 });
+const auditFrom=' FROM audit JOIN users ON users.id=audit.actor_id LEFT JOIN records ON records.id=audit.record_id AND records.module=audit.module';
+const auditSelect='SELECT audit.*,users.name AS actor,records.external_key AS external_key,'+kindSQL+' AS kind';
+async function auditPage(module,user,query,recordId=null){
+ const kind=String(query.kind||'all'),actor=String(query.actor||''),from=String(query.from||''),to=String(query.to||''),record=String(query.record||'').trim(),args=[module],clauses=['audit.module=?'];
+ if(kind!=='all'&&!auditKinds.includes(kind))throw accountError(400,'Invalid event type');
+ if(kind!=='all'){clauses.push(kindSQL+'=?');args.push(kind)}
+ if(actor){if(!validId(actor))throw accountError(400,'Invalid actor');clauses.push('audit.actor_id=?');args.push(actor)}
+ if(recordId!=null){clauses.push('audit.record_id=?');args.push(recordId)}
+ if(record){if(!validId(record))throw accountError(400,'Record ID must be a positive number');clauses.push('audit.record_id=?');args.push(record)}
+ if(from&&to&&from>to)throw accountError(400,'Start date must not follow end date');
+ for(const [value,end] of [[from,false],[to,true]])if(value){
+  let bound;try{bound=auditDate(value,end)}catch(e){throw accountError(400,e.message)}
+  clauses.push('audit.created_at'+(end?'<?':'>=?'));
+  args.push(process.env.DATABASE_URL?bound:bound.slice(0,19).replace('T',' '));
+ }
+ if(user.role==='employee'){
+  clauses.push("audit.record_id IS NOT NULL AND records.assigned_to=? AND records.archived_at IS NULL AND "+kindSQL+" NOT IN ('account','export')");
+  args.push(user.id);
+ }
+ const where=' WHERE '+clauses.join(' AND '),size=20;
+ const total=Number((await db.prepare('SELECT count(*) count'+auditFrom+where).get(...args)).count);
+ const page=Math.min(Math.max(1,Math.ceil(total/size)),Math.max(1,Number.parseInt(query.page,10)||1));
+ const rows=await db.prepare(auditSelect+auditFrom+where+' ORDER BY audit.id DESC LIMIT 20 OFFSET ?').all(...args,(page-1)*size);
+ return {events:rows.map(row=>auditView(row,user)),total,page,pageSize:size};
+}
+async function activity(req,res,module){
+ if(req.user.role==='employee'||module==='accounts'&&req.user.role!=='admin')return fail(res,403,'Manager access required');
+ try{
+  const result=await auditPage(module,req.user,req.query);
+  const groups=await db.prepare('SELECT '+kindSQL+' AS kind,count(*) AS count FROM audit WHERE audit.module=? GROUP BY '+kindSQL).all(module);
+  const actors=await db.prepare('SELECT users.id,users.name FROM audit JOIN users ON users.id=audit.actor_id WHERE audit.module=? GROUP BY users.id,users.name ORDER BY users.name,users.id LIMIT 100').all(module);
+  res.set('Cache-Control','no-store').json({...result,counts:Object.fromEntries(groups.map(r=>[r.kind,Number(r.count)])),actors});
+ }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
+}
+app.get('/api/account-activity',async(req,res)=>activity(req,res,'accounts'));
+
 app.use('/api/:module',scope);
+app.get('/api/:module/activity',async(req,res)=>activity(req,res,req.params.module));
 app.get('/api/:module/summary',async(req,res)=>res.json(await workspaceSummary(req.params.module,req.user)));
 function recordView(row,module,role){
  const allowed=row.archived_at?[]:statusChoices(module,row.status,role);
@@ -238,8 +279,16 @@ app.get('/api/:module/records',async(req,res)=>{
 app.get('/api/:module/records/:id',async(req,res)=>{
  const row=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
  if(!row||(row.archived_at&&req.user.role==='employee'))return fail(res,404,'Record not found');
- const history=await db.prepare('SELECT audit.id,audit.action,audit.created_at,users.name AS actor FROM audit JOIN users ON users.id=audit.actor_id WHERE audit.module=? AND audit.record_id=? ORDER BY audit.id DESC LIMIT 100').all(req.params.module,row.id);
- res.json({...recordView(row,req.params.module,req.user.role),history});
+ const restricted=req.user.role==='employee'&&String(row.assigned_to)!==String(req.user.id);
+ const history=restricted?{events:[],total:0,page:1,pageSize:20}:await auditPage(req.params.module,req.user,{},row.id);
+ res.set('Cache-Control','no-store').json({...recordView(row,req.params.module,req.user.role),history:history.events,historyTotal:history.total,historyRestricted:restricted});
+});
+app.get('/api/:module/records/:id/history',async(req,res)=>{
+ if(!validId(req.params.id))return fail(res,404,'Record not found');
+ const row=await db.prepare('SELECT id,assigned_to,archived_at FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
+ if(!row||(row.archived_at&&req.user.role==='employee'))return fail(res,404,'Record not found');
+ if(req.user.role==='employee'&&String(row.assigned_to)!==String(req.user.id))return fail(res,403,'History is available only for your assigned records');
+ res.set('Cache-Control','no-store').json(await auditPage(req.params.module,req.user,{page:req.query.page},row.id));
 });
 app.post('/api/:module/records',async(req,res)=>{
  const module=req.params.module;let row;
@@ -257,8 +306,8 @@ app.post('/api/:module/records',async(req,res)=>{
    await lockAccounts();await verifySession(req);
    if(assigned!=null&&!await eligibleAssignee(assigned,module))throw accountError(409,'Employee is no longer eligible; choose another assignee');
    const result=await db.prepare('INSERT INTO records(module,external_key,name,payload,status,assigned_to) VALUES(?,?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status,assigned);
-   await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,result.lastInsertRowid,req.user.id,'created');
-   if(assigned!=null)await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,result.lastInsertRowid,req.user.id,'assigned');
+   await appendAudit(db,{module,recordId:result.lastInsertRowid,actorId:req.user.id,action:'created',kind:'record',details:{changes:recordChanges(module,null,row)}});
+   if(assigned!=null)await appendAudit(db,{module,recordId:result.lastInsertRowid,actorId:req.user.id,action:'assigned',kind:'assignment',details:{changes:[diff('Assignee ID',null,String(assigned))]}});
    return Number(result.lastInsertRowid);
   });
   res.status(201).json({id,version:1});
@@ -309,9 +358,9 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
   if(assigned!=null&&!await eligibleAssignee(assigned,module))throw accountError(409,'Assignee is no longer eligible; reload this record');
   const result=await db.prepare('UPDATE records SET name=?,payload=?,status=?,assigned_to=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL'+(req.user.role==='employee'?' AND assigned_to=?':'')).run(row.name,JSON.stringify(row.payload),row.status,assigned,current.id,module,req.body.version,...(req.user.role==='employee'?[req.user.id]:[]));
   if(!result.changes)return false;
-  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus+(reason?' — '+reason:''));
-  if((JSON.parse(current.payload).field_note||'')!==(row.payload.field_note||''))await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,'field note updated');
-  if(String(assigned)!==String(current.assigned_to))await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,assigned==null?'unassigned':'assigned');
+  await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus+(reason?' — '+reason:''),kind:nextStatus===current.status?'record':'status',details:{changes:recordChanges(module,current,row),reasonRecorded:!!reason}});
+  if((JSON.parse(current.payload).field_note||'')!==(row.payload.field_note||''))await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:'field note updated',kind:'record',details:{changes:[{field:'Field note',private:true}]}});
+  if(String(assigned)!==String(current.assigned_to))await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:assigned==null?'unassigned':'assigned',kind:'assignment',details:{changes:[diff('Assignee ID',current.assigned_to==null?null:String(current.assigned_to),assigned==null?null:String(assigned))]}});
   return true;
  });
  }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(duplicate(e))return fail(res,409,conflictMessage(e));throw e}
@@ -332,7 +381,7 @@ app.patch('/api/:module/records/:id/assign',async(req,res)=>{
   if(user&&!await eligibleAssignee(user.id,req.params.module))throw accountError(409,'Employee is no longer eligible; choose another assignee');
   const result=await db.prepare('UPDATE records SET assigned_to=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL').run(user?.id??null,target.id,req.params.module,req.body.version);
   if(!result.changes)return false;
-  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(req.params.module,target.id,req.user.id,user?'assigned':'unassigned');return true;
+  await appendAudit(db,{module:req.params.module,recordId:target.id,actorId:req.user.id,action:user?'assigned':'unassigned',kind:'assignment',details:{changes:[diff('Assignee ID',target.assigned_to==null?null:String(target.assigned_to),user?String(user.id):null)]}});return true;
  });}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
  if(!changed)return stale(req,res);res.json({ok:true,version:Number(target.version)+1});
 });
@@ -353,8 +402,8 @@ app.post('/api/:module/records/:id/:action',async(req,res,next)=>{
   const invalidAssignee=!archiving&&current.assigned_to!=null&&!await eligibleAssignee(current.assigned_to,module);
   const result=await db.prepare('UPDATE records SET archived_at='+(archiving?'CURRENT_TIMESTAMP':'NULL')+(invalidAssignee?',assigned_to=NULL':'')+',version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=?').run(id,module,req.body.version);
   if(!result.changes)return false;
-  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,id,req.user.id,archiving?'archived — '+reason:'restored');
-  if(invalidAssignee)await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,id,req.user.id,'unassigned on restore — previous assignee #'+current.assigned_to);
+  await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:archiving?'archived — '+reason:'restored',kind:'archive',details:{changes:[diff('Archived',!archiving,archiving)],reasonRecorded:!!reason}});
+  if(invalidAssignee)await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:'unassigned on restore — previous assignee #'+current.assigned_to,kind:'assignment',details:{changes:[diff('Assignee ID',String(current.assigned_to),null)]}});
   return true;
  });}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
  if(!changed)return stale(req,res);res.json({ok:true,version:Number(current.version)+1});
@@ -396,6 +445,7 @@ app.post('/api/:module/import',async(req,res)=>{
  };
  let result;
  try{result=await db.transaction(async()=>{
+  await lockAccounts();await verifySession(req);
   const replay=await checkReplay();if(replay)return replay;
   let plan;try{plan=await importPlan(module,csv,req.user.id)}catch(e){throw Object.assign(Error(e.message),{httpStatus:400})}
   if(plan.previewToken!==token){const replay=await checkReplay();if(replay)return replay;throw Object.assign(Error('Data changed since preview. Generate a new preview before confirming.'),{httpStatus:409})}
@@ -414,9 +464,9 @@ app.post('/api/:module/import',async(req,res)=>{
    }else{
     const inserted=await db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status);id=inserted.lastInsertRowid;
    }
-   await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,id,req.user.id,(prior?'import updated':'import created')+(reason?' — '+reason:''));
+   await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:(prior?'import updated':'import created')+(reason?' — '+reason:''),kind:'import',details:{changes:recordChanges(module,prior,row),jobId:Number(saved.lastInsertRowid),reasonRecorded:!!reason}});
   }
-  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,null,req.user.id,'import completed — job '+saved.lastInsertRowid);
+  await appendAudit(db,{module,actorId:req.user.id,action:'import completed — job '+saved.lastInsertRowid,kind:'import',details:{jobId:Number(saved.lastInsertRowid),...plan.counts}});
   return importResult(await db.prepare('SELECT * FROM imports WHERE id=? AND module=?').get(saved.lastInsertRowid,module));
  })}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(duplicate(e))return fail(res,409,'A conflicting record was saved during import; preview again');throw e}
  res.json(result);
@@ -485,7 +535,7 @@ app.get('/api/:module/export',async(req,res)=>{
  // Audit only generated files, never previews. Store filter metadata, not row contents
  // or potentially sensitive free-text search values.
  const details={count:records.length,format,archive:filters.archive,status:filters.status,assignment:filters.assignment,searchApplied:!!filters.q,bom};
- await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,null,req.user.id,'export records — '+JSON.stringify(details));
+ try{await db.transaction(async()=>{await lockAccounts();await verifySession(req);await appendAudit(db,{module,actorId:req.user.id,action:'export records — '+JSON.stringify(details),kind:'export',details})})}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
  const date=new Date().toISOString().slice(0,10);
  res.set('Cache-Control','no-store').set('X-Export-Count',String(records.length)).set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+module+'-'+format+'-'+date+'.csv"').send(csv);
 });
