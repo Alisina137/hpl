@@ -12,9 +12,10 @@ import {metricLabels} from '../dashboard/metrics';
 import WorkspaceMetrics from '../dashboard/WorkspaceMetrics';
 import {recordLayouts,recordSorts,defaultRecordOptions,assignmentChoices,effectiveAssignment,recordText} from './model';
 import NavIcon from '../../navigation/NavIcon';
+import {canManageRecords,managementText} from './management';
 const Separator=()=> <View style={{height:spacing.md}}/>;
-export default function RecordsScreen({lang,user,workspace,switchWorkspace,loading,summary,search,setSearch,searchTerm,setSearchTerm,page,setPage,refresh,filter,setFilter,metric,setMetric,tab,error,stale,lastLoaded,records,opening,connectionError,openRecord,total,recordOptions,setRecordOptions}){
- const tt=k=>recordText(lang,k,tr),rtl=isRTL(lang),layout=recordLayouts[workspace],config=layout?.filter;
+export default function RecordsScreen({lang,user,workspace,switchWorkspace,loading,summary,search,setSearch,searchTerm,setSearchTerm,page,setPage,refresh,filter,setFilter,metric,setMetric,tab,error,stale,lastLoaded,records,opening,connectionError,openRecord,total,recordOptions,setRecordOptions,openManagement}){
+ const tt=k=>managementText(lang,k,(l,key)=>recordText(l,key,tr)),rtl=isRTL(lang),layout=recordLayouts[workspace],config=layout?.filter;
  const list=useRef(null);
  const [expanded,setExpanded]=useState(false),[draft,setDraft]=useState(recordOptions.fieldValue);
  useEffect(()=>{setDraft(recordOptions.fieldValue)},[workspace,tab,recordOptions.fieldValue]);
@@ -22,17 +23,20 @@ export default function RecordsScreen({lang,user,workspace,switchWorkspace,loadi
  const assignment=effectiveAssignment(user.role,tab,metric,recordOptions.assignment),choices=assignmentChoices(user.role,tab,metric);
  const change=patch=>{setRecordOptions(prev=>({...prev,...patch}));setPage(1)};
  const clear=()=>{setFilter('');setMetric('');setSearch('');setSearchTerm('');setDraft('');setRecordOptions(defaultRecordOptions);setPage(1)};
- const active=Number(!!filter)+Number(!!metric)+Number(!!searchTerm)+Number(!!recordOptions.fieldValue)+Number(recordOptions.sort!=='recent')+Number(choices.length>1&&assignment!=='all');
+ const canManage=canManageRecords(user,workspace);
+ const active=Number(recordOptions.archive!=='active')+Number(!!filter)+Number(!!metric)+Number(!!searchTerm)+Number(!!recordOptions.fieldValue)+Number(recordOptions.sort!=='recent')+Number(choices.length>1&&assignment!=='all');
  const chip=(key,label,selected,onPress)=><ChoiceChip key={key} label={tt(label)} selected={selected} onPress={onPress}/>;
  const header=<View style={styles.header}>
  <View style={[styles.titleRow,rtl&&styles.reverse]}><View style={styles.icon}><NavIcon name={layout?.icon||'records'} color={colors.primary}/></View><View style={styles.flex}><Text style={base.kicker}>{tt('YOUR WORKSPACE')}</Text><Text accessibilityRole="header" style={styles.title}>{tt(modules[workspace]?.label)}</Text></View></View>
  {user.role==='admin'&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.chips,rtl&&styles.reverse]}>{Object.entries(modules).map(([k,v])=>chip(k,v.label,k===workspace,()=>switchWorkspace(k)))}</ScrollView>}
+ {canManage&&<ActionButton label={tt('Create record')} disabled={!!connectionError||stale||opening!==null} onPress={()=>openManagement('create')}/>}
  {!metric&&(summary||loading)&&<WorkspaceMetrics lang={lang} loading={loading} summary={summary}/>}
  <View style={[styles.searchRow,rtl&&styles.reverse]}><TextInput accessibilityLabel={tt('Search records')} style={[base.search,styles.flex]} placeholder={tt('Search name, ID or details')} maxLength={100} value={search} onChangeText={setSearch} onSubmitEditing={()=>{setSearchTerm(search);setPage(1);if(page===1&&searchTerm===search)refresh(workspace,search,1)}} returnKeyType="search"/><Pressable accessibilityRole="button" accessibilityLabel={tt('Filters')} accessibilityState={{expanded}} onPress={()=>setExpanded(v=>!v)} style={[styles.filterButton,expanded&&styles.filterActive]}><Text style={styles.filterText}>{tt('Filters')}{active?' · '+formatNumber(lang,active):''}</Text></Pressable></View>
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.chips,rtl&&styles.reverse]}>{['',...(modules[workspace]?.statuses||[])].map(v=>chip(v||'all',v||'All statuses',filter===v,()=>{setFilter(v);setPage(1)}))}</ScrollView>
  {metric&&<View style={[styles.chips,rtl&&styles.reverse]}><ChoiceChip label={tt(metricLabels[metric]||'All records')+' ×'} selected onPress={()=>{setMetric('');setPage(1)}}/><Text style={styles.caption}>{tt('Dashboard filter')}</Text></View>}
  {expanded&&<Card style={styles.filters}>
  <Text style={styles.label}>{tt('Sort by')}</Text><View style={[styles.chips,rtl&&styles.reverse]}>{recordSorts.map(([k,label])=>chip(k,label,recordOptions.sort===k,()=>change({sort:k})))}</View>
+ {canManage&&!metric&&<><Text style={styles.label}>{tt('Record visibility')}</Text><View style={[styles.chips,rtl&&styles.reverse]}>{[['active','Active records'],['archived','Archived records'],['all','All records including archived']].map(([k,label])=>chip(k,label,recordOptions.archive===k,()=>change({archive:k})))}</View></>}
  <Text style={styles.label}>{tt('Assignment')}</Text><View style={[styles.chips,rtl&&styles.reverse]}>{choices.map(([k,label])=>chip(k,label,assignment===k,()=>change({assignment:k})))}</View>
  {config&&<><Text style={styles.label}>{tt(config.label)}</Text>{config.options?<View style={[styles.chips,rtl&&styles.reverse]}>{['',...config.options].map(v=>chip(v||'any',v||'Any value',recordOptions.fieldValue===v,()=>change({fieldValue:v})))}</View>:<><TextInput accessibilityLabel={tt(config.label)} style={base.search} value={draft} maxLength={100} placeholder={tt('Filter value')} onChangeText={setDraft} onSubmitEditing={()=>change({fieldValue:draft.trim()})} returnKeyType="search"/><ActionButton label={tt('Apply filters')} variant="secondary" disabled={draft.trim()===recordOptions.fieldValue} onPress={()=>change({fieldValue:draft.trim()})}/></>}</>}
  <ActionButton label={tt('Clear filters')} variant="secondary" onPress={clear}/>

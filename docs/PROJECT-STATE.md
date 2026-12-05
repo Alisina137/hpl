@@ -161,3 +161,6 @@
 
 ### Phase 6D — Department record lists
 - Introduced mobile-only scoped list endpoint with stable sort, assignment, department-specific field filter, searchable card fields, dashboard metric intersection and bounded pagination. Normal unfiltered pages use SQL LIMIT/OFFSET; text/field/metric search currently scans matching scoped rows in memory before pagination. Existing web endpoints untouched. Virtualized native FlatList with department cards, filters, clear/reset, pagination and retry. No schema or native dependency change. Render backend deployment is required before publishing mobile update; device and CI verification pending.
+
+### Phase 6E — Mobile record management
+- Added manager/admin create and edit forms for all five departments, required fields, Gregorian ISO date and fixed option validation, versioned assignment/unassignment using a scoped paginated active employee directory, archive reason and confirmation, restore, archive visibility filters and record metadata. Employee update restrictions and server authorization unchanged. No automatic write retries; uncertain writes require checking the record list. No schema/native dependency changes. Render must serve extended mobile archive filter before OTA publication. CI and device acceptance pending.

@@ -7,7 +7,7 @@ export const recordLayouts=Object.freeze({
  support:{icon:'records',fields:['channel','priority','description'],filter:{key:'channel',label:'Channel',options:['Email','Phone','In person','Web','Chat','Other']}}
 });
 export const recordSorts=Object.freeze([['recent','Newest first'],['oldest','Oldest first'],['name','Name A–Z']]);
-export const defaultRecordOptions=Object.freeze({assignment:'all',sort:'recent',fieldValue:''});
+export const defaultRecordOptions=Object.freeze({assignment:'all',sort:'recent',fieldValue:'',archive:'active'});
 export function cardFields(module,payload={}){return (recordLayouts[module]?.fields||[]).filter(k=>payload[k]!=null&&String(payload[k]).trim()!=='').map(k=>[k,payload[k]])}
 export function assignmentChoices(role,tab,metric){if(tab==='mine'||role==='employee'&&metric)return [['mine','Assigned to you']];return [['all','All records'],...(role==='employee'?[['mine','Assigned to you']]:[]),['assigned','Assigned'],['unassigned','Unassigned']]}
 export function effectiveAssignment(role,tab,metric,assignment){const choices=assignmentChoices(role,tab,metric);return choices.some(([k])=>k===assignment)?assignment:choices[0][0]}

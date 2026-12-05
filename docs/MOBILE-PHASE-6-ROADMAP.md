@@ -30,3 +30,6 @@ Employee Home/My work/Records/Profile; manager Home/Records/Team/Activity/Profil
 
 ## 6D — Department-specific lists
 Mobile-only list endpoint supports search over displayed card fields, assignment and status, one department-specific filter (priority, driver, position, category, channel), and recent/oldest/name sort across all scoped matches. Uses active records only and preserves employee dashboard assignment scope. Native FlatList renders bounded pages with pull-to-refresh, empty/loading/error states and reset controls. Advanced search currently scans scoped matching rows in memory; benchmark before large-scale deployment. No schema change; backend must be deployed first. 6E remains create/edit/archive/assignment workflows.
+
+## 6E — Advanced record management
+Manager/admin scoped create, edit, assignment, archive and restore using existing audited endpoints and optimistic versions. Department forms use mirrored schema; employee status/note path remains separate. Archive browsing is manager/admin only, dashboard metrics remain active-only. Date input is Gregorian ISO with localized digit normalization. No new native dependencies. 6F remains calendar and department workflow enhancements.
