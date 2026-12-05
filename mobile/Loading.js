@@ -26,7 +26,7 @@ export function Reveal({children,loading=false,revision,style}){
   value.stopAnimation();
   if(loading||reduce!==false){value.setValue(1);return}
   value.setValue(0);
-  const animation=Animated.timing(value,{toValue:1,duration:240,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false});
+  const animation=Animated.timing(value,{toValue:1,duration:180,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false});
   animation.start();
   return()=>animation.stop();
  },[loading,revision,reduce,value]);

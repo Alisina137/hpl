@@ -6,3 +6,6 @@
 - On Android verify touch targets, selected navigation/status accessibility state, native record modal Back and dirty close, profile forms, hardware keyboard and screen reader. Confirm no inaccessible background while modal is open.
 - Turn on reduced motion: loading placeholders remain recognizable, reveal and pulse motion stop. Manual WCAG contrast/screen reader and actual device testing required before release.
 - Use fictitious accounts and records. Never use hosted production data for automated fixtures. No Netlify/Play Store release without explicit authorization.
+
+## Automated browser regression
+CI runs `scripts/browser-accessibility.mjs` in isolated Chromium using mocked API responses and no external network requests. Verifies desktop navigation, compact drawer, focus isolation/return, RTL placement, localized date validity and 320px page overflow. Playwright is installed only in the CI job, not as an app dependency. This is a narrow regression test, not a full accessibility audit.
