@@ -133,3 +133,5 @@
 
 ## Phase 5D — Release candidate preparation
 - Phase 5C2 CI run 47555232520 all five jobs passed, including local encrypted restore. Corrected production SQLite seed guard, new Operations demo fixture required description, web sign-out filter state and localized form notices. Added isolated one-command local demo launcher, five validated fictitious CSV samples, updated README with schema 8/current features, interview script and A01–A08 release acceptance checklist. Existing Vite/Express/Expo stack retained. Manual device, linguistic, PDF visual, screen-reader and hosted recovery gates remain outstanding. Netlify remains stopped; no publishing.
+
+- Added real local SQLite + Chromium release journey using actual authentication, all three role locales, first-password gate, five CSV sample imports, employee status/note updates, failed session restoration/retry and server permission checks. CI fixture uses private temporary DB and rejects non-local browser traffic. No Android device execution implied; latest CI pending.
