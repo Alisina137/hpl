@@ -3,7 +3,8 @@ import bcrypt from 'bcryptjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {db} from './db.mjs';
 import {modules,keys,statusChoices,requiresReason,normalizeSerial} from './modules.mjs';
-import {parseCSV,validateRow} from './importer.mjs';
+import {validateRow} from './importer.mjs';
+import {buildImportPlan,publicPreview} from './import-preview.mjs';
 const app=express();app.disable('x-powered-by');app.use(express.json({limit:'1mb'}));
 const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en'});
 const hash=t=>createHash('sha256').update(t).digest('hex');
@@ -232,24 +233,39 @@ app.post('/api/:module/records/:id/:action',async(req,res,next)=>{
  });
  if(!changed)return stale(req,res);res.json({ok:true,version:Number(current.version)+1});
 });
+async function importPlan(module,csv,actorId){
+ const existing=await db.prepare('SELECT id,external_key,name,payload,status,version,archived_at FROM records WHERE module=? ORDER BY id').all(module);
+ return buildImportPlan(module,csv,existing,actorId);
+}
+app.post('/api/:module/import/preview',async(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ try{res.json(publicPreview(await importPlan(req.params.module,req.body?.csv,req.user.id)))}catch(e){return fail(res,400,e.message)}
+});
 app.post('/api/:module/import',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
- const module=req.params.module;let rows;
- try{if(typeof req.body?.csv!=='string'||req.body.csv.length>500000)return fail(res,400,'CSV required (max 500 KB)');rows=parseCSV(req.body.csv);if(rows.length>1000)return fail(res,400,'Maximum 1000 rows per import')}catch(e){return fail(res,400,e.message)}
- let inserted=0,updated=0,rejected=0;const errors=[];
- try{await db.transaction(async()=>{
-  for(let i=0;i<rows.length;i++){
-   let row;try{row=validateRow(module,rows[i])}catch(e){rejected++;errors.push({line:i+2,message:e.message});continue}
-   const previous=await db.prepare('SELECT id,version,archived_at FROM records WHERE module=? AND external_key=?').get(module,row.external_key);
-   if(previous?.archived_at){rejected++;errors.push({line:i+2,message:'Restore the archived record before importing updates'});continue}
-   if(await serialExists(module,row.payload,previous?.id)){rejected++;errors.push({line:i+2,message:'Inventory serial number already exists'});continue}
-   if(previous){const changed=await db.prepare('UPDATE records SET name=?,payload=?,status=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND version=? AND archived_at IS NULL').run(row.name,JSON.stringify(row.payload),row.status,previous.id,previous.version);if(!changed.changes){rejected++;errors.push({line:i+2,message:'Record changed during import; retry'});continue}updated++}
-   else{await db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status);inserted++}
+ const module=req.params.module,csv=req.body?.csv,token=req.body?.previewToken;
+ if(typeof token!=='string'||! /^[a-f0-9]{64}$/.test(token))return fail(res,428,'Preview the CSV before confirming import');
+ let result;
+ try{result=await db.transaction(async()=>{
+  let plan;try{plan=await importPlan(module,csv,req.user.id)}catch(e){throw Object.assign(Error(e.message),{httpStatus:400})}
+  if(plan.previewToken!==token)throw Object.assign(Error('Data changed since preview. Generate a new preview before confirming.'),{httpStatus:409});
+  if(!plan.changes.length&&plan.counts.unchanged===0)throw Object.assign(Error('No valid rows to import'),{httpStatus:400});
+  for(const {row,prior,reason} of plan.changes){
+   let id;
+   if(prior){
+    const changed=await db.prepare('UPDATE records SET name=?,payload=?,status=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL').run(row.name,JSON.stringify(row.payload),row.status,prior.id,module,prior.version);
+    if(!changed.changes)throw Object.assign(Error('A record changed during import. Preview again.'),{httpStatus:409});
+    id=prior.id;
+   }else{
+    const inserted=await db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status);id=inserted.lastInsertRowid;
+   }
+   await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,id,req.user.id,(prior?'import updated':'import created')+(reason?' — '+reason:''));
   }
-  await db.prepare('INSERT INTO imports(module,actor_id,inserted,updated,rejected,errors) VALUES(?,?,?,?,?,?)').run(module,req.user.id,inserted,updated,rejected,JSON.stringify(errors));
- });
- }catch(e){if(duplicate(e))return fail(res,409,'A conflicting record was saved during import; retry with current data');throw e}
- res.json({inserted,updated,rejected,errors});
+  const errors=plan.rows.filter(r=>r.action==='rejected').map(r=>({line:r.line,message:r.message}));
+  const saved=await db.prepare('INSERT INTO imports(module,actor_id,inserted,updated,rejected,errors) VALUES(?,?,?,?,?,?)').run(module,req.user.id,plan.counts.inserted,plan.counts.updated,plan.counts.rejected,JSON.stringify(errors));
+  return {id:Number(saved.lastInsertRowid),...plan.counts,errors,rows:plan.rows};
+ })}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(duplicate(e))return fail(res,409,'A conflicting record was saved during import; preview again');throw e}
+ res.json(result);
 });
 app.get('/api/:module/export',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');

@@ -2,6 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {spa
 const dir=mkdtempSync(join(tmpdir(),'fieldops-test-'));const port=44100+Math.floor(Math.random()*1000);
 const child=spawn(process.execPath,['api/server.mjs'],{cwd:process.cwd(),env:{...process.env,DB_PATH:join(dir,'db.sqlite'),PORT:String(port)},stdio:'ignore'});
 async function api(path,token,method='GET',body){if(method==='PATCH'&&/\/records\/\d+(\/assign)?$/.test(path)&&body&&!Object.hasOwn(body,'version')){const current=await api(path.replace(/\/assign$/,''),token);if(current.status===200)body={...body,version:current.data.version}}const r=await fetch(`http://127.0.0.1:${port}/api${path}`,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()}}
+async function importCsv(module,token,csv){const preview=await api('/'+module+'/import/preview',token,'POST',{csv});if(preview.status!==200)return preview;return api('/'+module+'/import',token,'POST',{csv,previewToken:preview.data.previewToken})}
 async function login(email,field){const r=await api('/login',null,'POST',{email,password:'DemoPass2026!',field});assert.equal(r.status,200);return r.data.token}
 test('role isolation, assignment, ingestion and account shutdown',async t=>{
  t.after(()=>{child.kill();rmSync(dir,{recursive:true,force:true})});
@@ -14,7 +15,13 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  const overview=await api('/overview',admin);assert.equal(overview.status,200);assert.equal(Object.keys(overview.data).length,5);
  assert.equal((await api('/logistics/records?assignment=invalid',admin)).status,400);
  const csv='external_key,name,origin,destination,status\nSHIP-1,New dispatch,Kabul,Herat,Pending\nSHIP-1,Updated dispatch,Kabul,Mazar,In transit\nSHIP-2,Bad row,Kabul,Kandahar,Not valid\n';
- const imported=await api('/logistics/import',admin,'POST',{csv});assert.equal(imported.status,200);assert.deepEqual([imported.data.inserted,imported.data.updated,imported.data.rejected],[1,1,1]);
+ const preview=await api('/logistics/import/preview',admin,'POST',{csv});assert.equal(preview.status,200);assert.deepEqual(preview.data.counts,{inserted:1,updated:0,unchanged:0,rejected:1,superseded:1});assert.equal((await api('/logistics/records?q=SHIP-1',admin)).data.total,0);
+ assert.equal((await api('/logistics/import',admin,'POST',{csv})).status,428);
+ assert.equal((await api('/logistics/import/preview',logistics,'POST',{csv})).status,403);
+ assert.equal((await api('/operations/import/preview',logistics,'POST',{csv})).status,403);
+ const imported=await api('/logistics/import',admin,'POST',{csv,previewToken:preview.data.previewToken});assert.equal(imported.status,200);assert.deepEqual([imported.data.inserted,imported.data.updated,imported.data.rejected],[1,0,1]);
+ assert.equal((await api('/logistics/import',admin,'POST',{csv,previewToken:preview.data.previewToken})).status,409);
+ const repeat=await importCsv('logistics',admin,csv);assert.equal(repeat.status,200);assert.equal(repeat.data.unchanged,1);assert.equal(repeat.data.inserted+repeat.data.updated,0);
  const records=await api('/logistics/records?q=SHIP-1',logistics);assert.equal(records.data.total,1);assert.equal(records.data.records[0].name,'Updated dispatch');
  const id=records.data.records[0].id;
  assert.equal((await api(`/logistics/records/${id}`,logistics,'PATCH',{status:'Delivered'})).status,403);
@@ -52,7 +59,7 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  const second=await api('/inventory/records',admin,'POST',{...asset,external_key:'P2-A3',serial:'P2-SECOND'});assert.equal(second.status,201);
  assert.equal((await api(`/inventory/records/${second.data.id}`,admin,'PATCH',{serial:'p2-serial'})).status,409);
  assert.equal((await api(`/inventory/records/${second.data.id}`,admin,'PATCH',{external_key:'CHANGED'})).status,400);
- assert.equal((await api('/inventory/import',admin,'POST',{csv:'external_key,name,serial,location\nP2-A4,Imported,p2-serial,Kabul\nP2-A5,New,P2-THIRD,Kabul'})).data.rejected,1);
+ assert.equal((await importCsv('inventory',admin,'external_key,name,serial,location\nP2-A4,Imported,p2-serial,Kabul\nP2-A5,New,P2-THIRD,Kabul')).data.rejected,1);
  const route=`/inventory/records/${assetCreated.data.id}`;
  const before=(await api(route,admin)).data;
  assert.equal((await api(route,admin,'PATCH',{version:null,name:'Missing version'})).status,428);
@@ -68,7 +75,7 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api('/inventory/records?archive=archived',inventoryEmployee)).status,403);
  assert.equal((await api(route,inventoryEmployee)).status,404);
  assert.equal((await api(route,admin,'PATCH',{version:archived.data.version,name:'Blocked'})).status,409);
- assert.equal((await api('/inventory/import',admin,'POST',{csv:'external_key,name,serial,location\nP2-A1,Overwrite,P2-SERIAL,Kabul'})).data.rejected,1);
+ const blockedPreview=await api('/inventory/import/preview',admin,'POST',{csv:'external_key,name,serial,location\nP2-A1,Overwrite,P2-SERIAL,Kabul'});assert.equal(blockedPreview.data.counts.rejected,1);
  const restored=await api(route+'/restore',admin,'POST',{version:archived.data.version});assert.equal(restored.status,200);
  assert.equal((await api('/inventory/records?q=P2-A1',admin)).data.total,1);
  assert.equal((await api(route,admin)).data.name,'Revised asset');

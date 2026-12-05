@@ -1,20 +1,34 @@
 import {modules,requiredFields,fieldOptions,dateFields} from './modules.mjs';
+// Strict RFC-style CSV tokenizer. Preserve physical source line numbers.
 export function parseCSV(text){
- const rows=[];let row=[],cell='',quoted=false;
+ if(typeof text!=='string'||Buffer.byteLength(text,'utf8')>500000)throw Error('CSV required (max 500 KB UTF-8)');
+ if(text.includes('\0'))throw Error('CSV contains an invalid null character');
+ text=text.replace(/^\uFEFF/,'');
+ const rows=[];let row=[],cell='',quoted=false,closed=false,line=1,start=1;
+ const field=()=>{row.push(cell);cell='';closed=false};
+ const finish=()=>{field();if(row.some(v=>v.trim()))rows.push({line:start,values:row});row=[]};
  for(let i=0;i<text.length;i++){
   const ch=text[i];
-  if(quoted){if(ch==='"'&&text[i+1]==='"'){cell+='"';i++}else if(ch==='"')quoted=false;else cell+=ch}
-  else if(ch==='"')quoted=true;else if(ch===','){row.push(cell);cell=''}else if(ch==='\n'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell=''}else cell+=ch;
+  if(quoted){
+   if(ch==='"'){if(text[i+1]==='"'){cell+='"';i++}else{quoted=false;closed=true}}
+   else if(ch==='\r'||ch==='\n'){if(ch==='\r'&&text[i+1]==='\n')i++;cell+='\n';line++}
+   else cell+=ch;
+   continue;
+  }
+  if(ch===','){field();continue}
+  if(ch==='\r'||ch==='\n'){if(ch==='\r'&&text[i+1]==='\n')i++;finish();line++;start=line;continue}
+  if(closed)throw Error('Line '+line+': unexpected character after closing quote');
+  if(ch==='"'){if(cell.length)throw Error('Line '+line+': unexpected quote');quoted=true;continue}
+  cell+=ch;
  }
- if(quoted)throw new Error('Unclosed quoted field');
- if(row.length||cell){row.push(cell.replace(/\r$/,''));rows.push(row)}
- if(!rows.length)return [];
- const headers=rows.shift().map(x=>x.trim().replace(/^\uFEFF/,''));
- if(new Set(headers).size!==headers.length)throw new Error('Duplicate header names');
- return rows.filter(r=>r.some(v=>v.trim())).map((r,i)=>{
-  if(r.length!==headers.length)throw new Error(`Row ${i+2}: expected ${headers.length} columns, got ${r.length}`);
-  return Object.fromEntries(headers.map((h,n)=>[h,r[n].trim()]));
- });
+ if(quoted)throw Error('Line '+start+': unclosed quoted field');
+ if(row.length||cell.length||closed)finish();
+ if(!rows.length)throw Error('CSV is empty');
+ const header=rows.shift(),headers=header.values.map(v=>v.trim());
+ if(headers.some(h=>!h))throw Error('CSV contains an empty header');
+ if(new Set(headers).size!==headers.length)throw Error('Duplicate header names');
+ if(rows.length>1000)throw Error('Maximum 1000 data rows per import');
+ return {headers,rows:rows.map(r=>({line:r.line,values:r.values}))};
 }
 export function validateRow(module,row,{legacyStatusOnly=false}={}){
  const spec=modules[module];if(!spec)throw new Error('Unknown workspace');
