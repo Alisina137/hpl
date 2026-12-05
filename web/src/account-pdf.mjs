@@ -118,17 +118,16 @@ export async function createAccountPdf(account,password,issuer,workspace){
   text('ACCOUNT HANDOVER',38,96,16,'F2','ffffff');
   text('CONFIDENTIAL - LOGIN CREDENTIALS',38,145,10,'F2','a24f26');
   y=165;
-  if(table){rect(x,y,tableWidth,26,'e4f0e9');text('ACCOUNT INFORMATION',x+11,y+17,10,'F2');text('DETAILS',x+labelWidth+11,y+17,10,'F2');y+=26}
+  if(table){rect(x,y,tableWidth,26,'ffffff');text('ACCOUNT INFORMATION',x+11,y+17,10,'F2');text('DETAILS',x+labelWidth+11,y+17,10,'F2');y+=26}
  };
  const footer=()=>{line(x,PAGE_H-42,tableWidth,'dce8e3');text(HANDOVER_APP_NAME+'  |  Confidential account handover',x,PAGE_H-25,9,'F1','64787c');text('Page '+pages.length,PAGE_W-80,PAGE_H-25,9,'F1','64787c')};
  const nextPage=table=>{footer();commands=[];pages.push(commands);header(table)};
  header();
  for(const row of rows){
   if(y+row.height>PAGE_H-56)nextPage(true);
-  const bg=row.highlighted?'edf6e6':'ffffff';
-  if(row.highlighted){rect(x,y,tableWidth,row.height,bg);rect(x,y,3,row.height,'6da345')}
-  else rect(x,y,labelWidth,row.height,'f2f6f4');
-  text(row.label,x+11,y+19,10,'F2',row.highlighted?'175e51':'183b38');
+  const bg=row.highlighted?'e3f0ff':'ffffff';
+  rect(x,y,tableWidth,row.height,bg);
+  text(row.label,x+11,y+19,10,'F2',row.highlighted?'174a80':'183b38');
   row.lines.forEach((value,i)=>draw(value,x+labelWidth+11,y+19+i*17,tableWidth-labelWidth-22,row.size,row.font,'#'+bg,row.highlighted));
   line(x,y+row.height,tableWidth,'dce8e3');y+=row.height;
  }

@@ -47,7 +47,9 @@ test('employee PDF contains highlighted rows and provisional app instructions',a
   const pdf=await createAccountPdf(account,'Example2026!',{name:'Administrator'},'Inventory');
   const data=Buffer.from(await pdf.arrayBuffer()).toString('latin1');
   assert.match(data,/\(DHL\) Tj/);assert.match(data,/Google Play Store once it is published/);
-  assert.equal((data.match(/0\.43 0\.64 0\.27 rg /g)||[]).length,5);
+  assert.equal((data.match(/0\.89 0\.94 1 rg [\d.]+ [\d.]+ 519\.28 [\d.]+ re f/g)||[]).length,5);
+  assert.equal((data.match(/1 1 1 rg [\d.]+ [\d.]+ 519\.28 [\d.]+ re f/g)||[]).length,7);
+  assert.doesNotMatch(data,/0\.43 0\.64 0\.27 rg /);
   assert.match(data,/\/F3 12 Tf/);
   assert.match(data,/\/Count 1/);
   const manager=Buffer.from(await (await createAccountPdf({...account,role:'manager'},'Example2026!',{name:'Administrator'},'Inventory')).arrayBuffer()).toString('latin1');
