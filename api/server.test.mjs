@@ -136,7 +136,9 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api('/support/export/preview?archive=invalid',admin)).status,400);
  assert.equal((await api('/support/export/preview?format=invalid',admin)).status,400);
  assert.equal((await api('/support/export/preview?status=Delivered',admin)).status,400);
- assert.equal((await api('/logistics/export/preview',logistics)).status,403);assert.equal((await fetchCsv('/logistics/export',logistics)).status,403);assert.equal((await api('/logistics/export/history',logistics)).status,403);
+ const activeEmployee=await login('support@demo.local','support');
+ assert.equal((await api('/support/export/preview',activeEmployee)).status,403);assert.equal((await fetchCsv('/support/export',activeEmployee)).status,403);assert.equal((await api('/support/export/history',activeEmployee)).status,403);
+ assert.equal((await api('/logistics/export/preview',logistics)).status,401);
  const dangerous=await api('/support/records',admin,'POST',{external_key:'EXPORT-SAFE',name:'=1+1',channel:'Email',description:'سلام، "کابل"'});assert.equal(dangerous.status,201);
  const formulaExport=await fetchCsv('/support/export?q=EXPORT-SAFE&format=report',admin);assert.equal(formulaExport.status,200);
  const formulaParsed=parseCSV(await formulaExport.text());assert.equal(formulaParsed.rows[0].values[formulaParsed.headers.indexOf('name')],"'=1+1");assert.equal(formulaParsed.rows[0].values[formulaParsed.headers.indexOf('description')],'سلام، "کابل"');
