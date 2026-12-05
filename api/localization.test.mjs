@@ -26,3 +26,25 @@ test('administrative localization covers audit status, privacy messages and cred
   assert.equal(tr(lang,'OPS-101'),'OPS-101');
  }
 });
+
+test('Solar Hijri input conversion round trips valid dates and rejects invalid dates',async()=>{
+ const {toSolarHijri,fromSolarHijri,normalizeDigits,supportsSolarHijri}=await import('../mobile/localization.js');
+ assert.ok(supportsSolarHijri());
+ assert.equal(toSolarHijri('2026-12-05'),'1405/09/14');
+ assert.equal(fromSolarHijri('۱۴۰۵/۰۹/۱۴'),'2026-12-05');
+ assert.equal(fromSolarHijri('١٤٠٥/٠٩/١٤'),'2026-12-05');
+ assert.equal(normalizeDigits('۱۴۰۵-٠٩-۱۴'),'1405-09-14');
+ for(const day of ['2024-02-29','2024-03-20','2025-03-20','2025-03-21','2026-03-21','2000-01-01','2100-12-31'])assert.equal(fromSolarHijri(toSolarHijri(day)),day,day);
+ for(const date of ['1405/07/31','1405/12/30','1405/13/01','1405/00/01','1405/01/00','junk','1405/1',''])assert.equal(fromSolarHijri(date),null,date);
+ assert.equal(toSolarHijri('2026-02-30'),'');
+});
+test('localized dynamic validation preserves canonical columns, counts and unknown diagnostics',async()=>{
+ const {localizedMessage}=await import('../mobile/localization.js');
+ for(const lang of ['fa','ps']){
+  assert.notEqual(localizedMessage(lang,'Expected 6 columns, got 4'),'Expected 6 columns, got 4');
+  assert.notEqual(localizedMessage(lang,'Invalid status transition: Open → Completed'),'Invalid status transition: Open → Completed');
+  assert.match(localizedMessage(lang,'Missing columns: external_key, name'),/external_key, name/);
+  assert.notEqual(localizedMessage(lang,'Location is required'),'Location is required');
+  assert.equal(localizedMessage(lang,'Unknown diagnostic 123'),'Unknown diagnostic 123');
+ }
+});

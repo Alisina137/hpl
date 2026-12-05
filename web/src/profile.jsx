@@ -1,3 +1,4 @@
+import {localizedMessage} from '../../mobile/localization.js';
 import {tr,language,isRTL,formatKabul,formatNumber,localizedFieldValue,localizedCount} from '../../mobile/localization.js';
 import {Bone,SkeletonRows,SkeletonTable,WorkspaceSkeleton,TimelineSkeleton,SessionSkeleton,ReportSkeleton} from './skeleton.jsx';
 import {Loading,Spinner,BusyLabel} from './loading.jsx';

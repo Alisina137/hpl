@@ -2319,6 +2319,322 @@ export const messages=Object.freeze({
   "Loading organization overview": [
     "بارگیری نمای کلی سازمان",
     "د ادارې عمومي کتنه پورته کېږي"
+  ],
+  "OPERATIONS SUITE": [
+    "مجموعه عملیات",
+    "د عملیاتو ټولګه"
+  ],
+  "Built for reliable field work": [
+    "برای کار ساحوی قابل اعتماد",
+    "د باوري ساحوي کار لپاره"
+  ],
+  "Portfolio demonstration": [
+    "نمایش نمونه پروژه",
+    "د پروژې بېلګه"
+  ],
+  "ORGANIZATION / OVERVIEW": [
+    "سازمان / نمای کلی",
+    "اداره / عمومي کتنه"
+  ],
+  "Your unsaved changes remain in the form. Reload to discard them and review the latest values.": [
+    "تغییرات ذخیره‌نشده در فرم باقی مانده‌اند. برای حذف آن‌ها و مشاهده آخرین مقادیر، نسخه جدید را بارگیری کنید.",
+    "ناخوندي بدلونونه په فورم کې پاتې دي. د لرې کولو او وروستیو ارزښتونو کتلو لپاره نوی نسخه پورته کړئ."
+  ],
+  "Discard unsaved changes and load the latest record?": [
+    "تغییرات ذخیره‌نشده حذف و نسخه جدید بارگیری شود؟",
+    "ناخوندي بدلونونه لرې او وروستی ریکارډ پورته شي؟"
+  ],
+  "Archive this record? Enter a reason (required).": [
+    "این سابقه آرشیف شود؟ دلیل را وارد کنید (الزامی).",
+    "دا ریکارډ آرشیف شي؟ لامل دننه کړئ (اړین)."
+  ],
+  "Restore this record to the active list?": [
+    "این سابقه به فهرست فعال بازگردد؟",
+    "دا ریکارډ فعال لېست ته بېرته راوګرځي؟"
+  ],
+  "Could not save language preference": [
+    "زبان انتخابی ذخیره نشد.",
+    "ټاکل شوې ژبه خوندي نه شوه."
+  ],
+  "legacy — choose a valid option": [
+    "قدیمی — گزینه معتبر انتخاب کنید",
+    "پخوانی — سم غوراوی وټاکئ"
+  ],
+  "Refreshing records": [
+    "تازه‌سازی سوابق",
+    "ریکارډونه تازه کېږي"
+  ],
+  "Loading report": [
+    "بارگیری گزارش",
+    "راپور پورته کېږي"
+  ],
+  "Loading sessions": [
+    "بارگیری جلسات",
+    "ناستې پورته کېږي"
+  ],
+  "Starting FieldOps Suite…": [
+    "راه‌اندازی FieldOps Suite…",
+    "FieldOps Suite پیلېږي…"
+  ],
+  "Working…": [
+    "در حال اجرا…",
+    "ترسره کېږي…"
+  ],
+  "Your account decides which records you can see.": [
+    "حساب شما تعیین می‌کند کدام سوابق را می‌بینید.",
+    "ستاسې حساب ټاکي کوم ریکارډونه لیدلی شئ."
+  ],
+  "Use your organization's HTTPS API address. Review builds connect to the hosted service by default.": [
+    "آدرس HTTPS API سازمان خود را استفاده کنید. نسخه آزمایشی به‌صورت پیش‌فرض به سرور متصل می‌شود.",
+    "د ادارې HTTPS API پته وکاروئ. ازمایښتي نسخه په عادي ډول له کوربه سرور سره نښلي."
+  ],
+  "Could not open record": [
+    "سابقه باز نشد",
+    "ریکارډ پرانیستل نه شو"
+  ],
+  "Record changed": [
+    "سابقه تغییر کرده است",
+    "ریکارډ بدل شوی دی"
+  ],
+  "Keep reviewing": [
+    "ادامه بررسی",
+    "کتنې ته دوام ورکړئ"
+  ],
+  "Reload latest": [
+    "بارگیری نسخه جدید",
+    "وروستی نسخه پورته کړئ"
+  ],
+  "Access changed": [
+    "دسترسی تغییر کرده است",
+    "لاسرسی بدل شوی دی"
+  ],
+  "Could not update": [
+    "تغییرات ذخیره نشد",
+    "بدلونونه خوندي نه شول"
+  ],
+  "Afghan Solar Hijri date": [
+    "تاریخ هجری شمسی افغانستان",
+    "د افغانستان لمریز هجري نېټه"
+  ],
+  "Gregorian date": [
+    "تاریخ میلادی",
+    "میلادي نېټه"
+  ],
+  "Gregorian": [
+    "میلادی",
+    "میلادي"
+  ],
+  "Enter year/month/day (Solar Hijri)": [
+    "سال/ماه/روز هجری شمسی وارد کنید",
+    "لمریز هجري کال/میاشت/ورځ دننه کړئ"
+  ],
+  "Invalid Solar Hijri date": [
+    "تاریخ هجری شمسی نامعتبر است.",
+    "لمریزه هجري نېټه ناسمه ده."
+  ],
+  "Solar Hijri calendar is unavailable on this device. Use the Gregorian date.": [
+    "تقویم هجری شمسی در این دستگاه در دسترس نیست. تاریخ میلادی را استفاده کنید.",
+    "لمریز هجري کلیزه په دې وسیله کې نشته. میلادي نېټه وکاروئ."
+  ],
+  "Clear date": [
+    "پاک کردن تاریخ",
+    "نېټه پاک کړئ"
+  ],
+  "Date is required": [
+    "تاریخ الزامی است.",
+    "نېټه اړینه ده."
+  ],
+  "Show password": [
+    "نمایش رمز عبور",
+    "پټنوم ښکاره کړئ"
+  ],
+  "Hide password": [
+    "پنهان کردن رمز عبور",
+    "پټنوم پټ کړئ"
+  ],
+  "CSV contains an invalid null character": [
+    "CSV دارای نویسه تهی نامعتبر است.",
+    "CSV ناسم تش توری لري."
+  ],
+  "CSV is empty": [
+    "CSV خالی است.",
+    "CSV تش دی."
+  ],
+  "CSV contains an empty header": [
+    "CSV سرستون خالی دارد.",
+    "CSV تش سرلیک لري."
+  ],
+  "Duplicate header names": [
+    "نام سرستون تکراری است.",
+    "د سرلیک نومونه تکراري دي."
+  ],
+  "Maximum 1000 data rows per import": [
+    "حداکثر ۱۰۰۰ ردیف در هر ورود.",
+    "په هر واردولو کې تر ۱۰۰۰ کتارونو پورې."
+  ],
+  "External ID and name must be text": [
+    "شناسه خارجی و نام باید متن باشند.",
+    "بهرنۍ پېژندشمېره او نوم باید متن وي."
+  ],
+  "external_key and name are required (max 80/160 characters)": [
+    "external_key و name الزامی‌اند (حداکثر ۸۰/۱۶۰ نویسه).",
+    "external_key او name اړین دي (تر ۸۰/۱۶۰ تورو)."
+  ],
+  "Invalid status": [
+    "وضعیت نامعتبر",
+    "ناسم حالت"
+  ],
+  "Invalid export format": [
+    "فرمت صدور نامعتبر",
+    "د صادرولو ناسمه بڼه"
+  ],
+  "Invalid encoding option": [
+    "گزینه رمزگذاری نامعتبر",
+    "د کوډونې ناسم غوراوی"
+  ],
+  "Already matches existing record": [
+    "با سابقه موجود مطابقت دارد.",
+    "له شته ریکارډ سره سمون لري."
+  ],
+  "Existing record will be updated; assignment preserved": [
+    "سابقه موجود به‌روز و واگذاری حفظ می‌شود.",
+    "شته ریکارډ نوی او سپارنه ساتل کېږي."
+  ],
+  "New record": [
+    "سابقه جدید",
+    "نوی ریکارډ"
+  ],
+  "Inventory serial is repeated under another external ID in this file": [
+    "شماره سریال در این فایل با شناسه خارجی دیگر تکرار شده است.",
+    "سریال شمېره په دې فایل کې له بلې بهرنۍ پېژندشمېرې سره تکرار شوې ده."
+  ],
+  "Later valid row for this external ID wins": [
+    "ردیف معتبر بعدی برای این شناسه جایگزین می‌شود.",
+    "د دې پېژندشمېرې وروستی سم کتار ځای نیسي."
+  ],
+  "Missing columns:": [
+    "ستون‌های کمبود:",
+    "ورکې ستنې:"
+  ],
+  "Unknown columns:": [
+    "ستون‌های ناشناخته:",
+    "ناپېژندل شوې ستنې:"
+  ],
+  "Rename or remove these columns before uploading.": [
+    "پیش از بارگذاری، این ستون‌ها را تغییر نام دهید یا حذف کنید.",
+    "له پورته کولو مخکې دا ستنې ونوموئ یا لرې کړئ."
+  ],
+  "Expected": [
+    "مورد انتظار",
+    "تمه"
+  ],
+  "got": [
+    "دریافت شد",
+    "ترلاسه شول"
+  ],
+  "must be text": [
+    "باید متن باشد.",
+    "باید متن وي."
+  ],
+  "must contain at most": [
+    "حداکثر باید شامل",
+    "تر ډېره باید ولري"
+  ],
+  "characters": [
+    "نویسه",
+    "توري"
+  ],
+  "is required": [
+    "الزامی است.",
+    "اړین دی."
+  ],
+  "must be a valid date (YYYY-MM-DD)": [
+    "باید تاریخ معتبر میلادی باشد (YYYY-MM-DD).",
+    "باید سمه میلادي نېټه وي (YYYY-MM-DD)."
+  ],
+  "Invalid": [
+    "نامعتبر",
+    "ناسم"
+  ],
+  "unexpected character after closing quote": [
+    "نویسه غیرمنتظره پس از علامت نقل قول",
+    "له تړلې نښې وروسته ناڅاپي توری"
+  ],
+  "unexpected quote": [
+    "علامت نقل قول غیرمنتظره",
+    "ناڅاپي نقل نښه"
+  ],
+  "unclosed quoted field": [
+    "فیلد نقل قول بسته نشده",
+    "د نقل نښه نه ده تړل شوې"
+  ],
+  "Unable to download the saved report": [
+    "گزارش ذخیره‌شده دانلود نشد.",
+    "خوندي راپور ښکته نه شو."
+  ],
+  "CSV generated": [
+    "CSV ایجاد شد",
+    "CSV جوړ شو"
+  ],
+  "Export activity saved.": [
+    "فعالیت صدور ثبت شد.",
+    "د صادرولو فعالیت خوندي شو."
+  ],
+  "UTF-8 with BOM": [
+    "UTF-8 با BOM",
+    "UTF-8 له BOM سره"
+  ],
+  "UTF-8 without BOM": [
+    "UTF-8 بدون BOM",
+    "UTF-8 بې BOM"
+  ],
+  "active": [
+    "فعال",
+    "فعال"
+  ],
+  "all": [
+    "همه",
+    "ټول"
+  ],
+  "report": [
+    "گزارش",
+    "راپور"
+  ],
+  "import": [
+    "ورود داده",
+    "واردول"
+  ],
+  "mine": [
+    "متعلق به من",
+    "زما"
+  ],
+  "Loading records…": [
+    "در حال بارگیری سوابق…",
+    "ریکارډونه پورته کېږي…"
+  ],
+  "Retry connection": [
+    "تلاش دوباره برای اتصال",
+    "اړیکه بیا هڅه کړئ"
+  ],
+  "Dismiss notification": [
+    "بستن اعلان",
+    "خبرتیا وتړئ"
+  ],
+  "No matching records": [
+    "هیچ سابقه‌ای یافت نشد",
+    "هیڅ ریکارډ ونه موندل شو"
+  ],
+  "Close dialog": [
+    "بستن پنجره",
+    "کړکۍ وتړئ"
+  ],
+  "Archive reason": [
+    "دلیل آرشیف",
+    "د آرشیف لامل"
+  ],
+  "Session expires": [
+    "انقضای جلسه",
+    "د ناستې پای"
   ]
 });
 
@@ -2340,3 +2656,61 @@ export function localizedCount(lang,shown,total){const a=formatNumber(lang,shown
 
 export function auditAction(lang,action){const value=String(action||'');if(value.startsWith('status: ')){const pair=value.slice(8).split(' → ');if(pair.length===2)return tr(lang,'Status')+': '+tr(lang,pair[0])+' → '+tr(lang,pair[1])}return tr(lang,value)}
 export function auditValue(lang,value){return value==null||value===''?'—':typeof value==='boolean'?tr(lang,value?'Yes':'No'):typeof value==='number'?formatNumber(lang,value):tr(lang,value)}
+
+// Structured localization of known validation message patterns. Unknown messages are
+// retained verbatim rather than hiding information or guessing their meaning.
+export function localizedMessage(lang,message){
+ const s=String(message??'');if(language(lang)==='en'||!s)return s;
+ const exact=tr(lang,s);if(exact!==s)return exact;
+ let m;
+ const t=k=>tr(lang,k),n=v=>formatNumber(lang,Number(v));
+ if((m=s.match(/^Invalid status transition: (.+) → (.+)$/)))return t('Invalid status transition')+': '+t(m[1])+' → '+t(m[2]);
+ if((m=s.match(/^Expected (\d+) columns, got (\d+)$/)))return t('Expected')+' '+n(m[1])+' '+t('columns')+'، '+t('got')+' '+n(m[2]);
+ if((m=s.match(/^Line (\d+): (unexpected character after closing quote|unexpected quote|unclosed quoted field)$/)))return t('Line')+' '+n(m[1])+': '+t(m[2]);
+ if((m=s.match(/^(.+) must contain at most (\d+) characters$/)))return t(m[1])+' '+t('must contain at most')+' '+n(m[2])+' '+t('characters');
+ if((m=s.match(/^(.+) (must be text|is required|must be a valid date \(YYYY-MM-DD\))$/)))return t(m[1])+' '+t(m[2]);
+ if((m=s.match(/^Invalid (priority|channel)$/)))return t('Invalid')+' '+t(m[1][0].toUpperCase()+m[1].slice(1));
+ if(s.startsWith('Missing columns: ')||s.startsWith('Unknown columns: '))return s.replace(/Missing columns:/g,t('Missing columns:')).replace(/Unknown columns:/g,t('Unknown columns:')).replace('Rename or remove these columns before uploading.',t('Rename or remove these columns before uploading.'));
+ return s;
+}
+export function normalizeDigits(value){return String(value??'').replace(/[\u0660-\u0669\u06f0-\u06f9]/g,ch=>String(ch.charCodeAt(0)%16))}
+let persianFormatter;
+function calendar(){
+ if(!persianFormatter){
+  const fmt=new Intl.DateTimeFormat('en-GB-u-ca-persian-nu-latn',{calendar:'persian',timeZone:'UTC',year:'numeric',month:'numeric',day:'numeric'});
+  if(fmt.resolvedOptions().calendar!=='persian')throw Error('Persian calendar unsupported');
+  persianFormatter=fmt;
+ }
+ return persianFormatter;
+}
+export function supportsSolarHijri(){try{calendar();return true}catch{return false}}
+const DAY=86400000;
+function isoDate(value){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+ const date=new Date(value+'T00:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value?date:null;
+}
+function solarParts(date){
+ const p=Object.fromEntries(calendar().formatToParts(date).map(part=>[part.type,part.value]));
+ return [Number(p.year),Number(p.month),Number(p.day)];
+}
+export function toSolarHijri(iso){
+ const date=isoDate(iso);if(!date)return '';
+ try{const [year,month,day]=solarParts(date);if(year<1)return '';return [String(year).padStart(4,'0'),String(month).padStart(2,'0'),String(day).padStart(2,'0')].join('/')}catch{return ''}
+}
+export function fromSolarHijri(input){
+ const value=normalizeDigits(input).trim();
+ const match=value.match(/^(\d{1,4})[/-](\d{1,2})[/-](\d{1,2})$/);
+ if(!match)return null;
+ const [year,month,day]=match.slice(1).map(Number);
+ if(year<1||year>9377||month<1||month>12||day<1||day>(month<=6?31:30))return null;
+ try{
+  const target=year*10000+month*100+day;
+  // Persian New Year is in Gregorian year +621. Binary search daily
+  // boundaries using the same Intl calendar as display; exact round-trip
+  // rejects invalid leap days instead of silently normalizing them.
+  let lo=Math.floor(Date.UTC(year+621,0,1)/DAY),hi=Math.floor(Date.UTC(year+622,11,31)/DAY);
+  while(lo<=hi){const mid=Math.floor((lo+hi)/2),date=new Date(mid*DAY),[y,m,d]=solarParts(date),key=y*10000+m*100+d;if(key===target){const iso=date.toISOString().slice(0,10);return isoDate(iso)?iso:null}if(key<target)lo=mid+1;else hi=mid-1}
+ }catch{}
+ return null;
+}
+export function localizedDigits(lang,value){return language(lang)==='en'?String(value):String(value).replace(/\d/g,d=>String.fromCharCode(0x06f0+Number(d)))}
