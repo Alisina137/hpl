@@ -1,3 +1,4 @@
+import {kabulDay,classify,dashboardSummary,dashboardFilters} from './mobile-dashboard.mjs';
 import {retentionDays,reportExpired} from './retention.mjs';
 import {apiSecurity,originAllowlist,authLimiters} from './security.mjs';
 import express from 'express';
@@ -278,7 +279,40 @@ async function activity(req,res,module){
 }
 app.get('/api/account-activity',async(req,res)=>activity(req,res,'accounts'));
 
+// Dashboard endpoints are separate from the existing web summary contract.
+async function dashboardRows(module,user){
+ const mine=user.role==='employee';
+ return db.prepare('SELECT id,module,external_key,name,status,assigned_to,payload,updated_at,archived_at FROM records WHERE module=? AND archived_at IS NULL'+(mine?' AND assigned_to=?':'')+' ORDER BY updated_at DESC,id DESC').all(module,...(mine?[user.id]:[]));
+}
+async function dashboardResponse(req,res,work){
+ try{const data=await db.transaction(async()=>{await lockAccounts();await verifySession(req);return work()});res.json(data)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
+}
+app.get('/api/mobile-dashboard',async(req,res)=>{
+ if(req.user.role!=='admin')return fail(res,403,'Admin access required');
+ return dashboardResponse(req,res,async()=>{
+  const day=kabulDay(),staff=await db.prepare('SELECT id,name,role,module,active FROM users').all(),departments={};
+  for(const module of keys)departments[module]=dashboardSummary(module,await dashboardRows(module,req.user),staff,day);
+  const counts=Object.fromEntries(dashboardFilters.map(key=>[key,keys.reduce((sum,module)=>sum+departments[module].counts[key],0)]));
+  return {day,counts,staff:{active:staff.filter(u=>u.active&&u.role!=='admin').length,employees:staff.filter(u=>u.active&&u.role==='employee').length,administrators:staff.filter(u=>u.active&&u.role==='admin').length},departments};
+ });
+});
 app.use('/api/:module',scope);
+app.get('/api/:module/dashboard',async(req,res)=>dashboardResponse(req,res,async()=>{
+ const module=req.params.module,day=kabulDay(),staff=req.user.role==='employee'?null:await db.prepare('SELECT id,name,role,module,active FROM users WHERE module=?').all(module);
+ return {day,...dashboardSummary(module,await dashboardRows(module,req.user),staff,day)};
+}));
+app.get('/api/:module/dashboard-records',async(req,res)=>{
+ const module=req.params.module,metric=String(req.query.metric||'all');
+ if(!dashboardFilters.includes(metric))return fail(res,400,'Invalid dashboard filter');
+ return dashboardResponse(req,res,async()=>{
+  const day=kabulDay(),query={...req.query,archive:'active',assignment:req.user.role==='employee'?'mine':'all'};
+  let selection;try{selection=recordFilters(module,query,req.user)}catch(e){throw accountError(e.httpStatus||400,e.message)}
+  const rows=await db.prepare('SELECT * FROM records WHERE '+selection.where+' ORDER BY updated_at DESC,id DESC').all(...selection.args);
+  const matches=rows.filter(row=>classify(module,row,day)[metric]),total=matches.length,page=Math.min(1000,Math.max(1,Number.parseInt(req.query.page,10)||1));
+  return {day,metric,total,page,records:matches.slice((page-1)*20,page*20).map(row=>recordView(row,module,req.user.role))};
+ });
+});
+
 app.get('/api/:module/activity',async(req,res)=>activity(req,res,req.params.module));
 app.get('/api/:module/summary',async(req,res)=>res.json(await workspaceSummary(req.params.module,req.user)));
 function recordView(row,module,role){
