@@ -4,7 +4,7 @@ import RoleHome,{WorkspaceDirectory} from '../features/dashboard/RoleHome';
 import TeamDirectory from '../features/team/TeamDirectory';
 import ActivityScreen from '../features/activity/ActivityScreen';
 import React,{useEffect,useState,useRef} from 'react';
-import {Alert,BackHandler,SafeAreaView,StatusBar,View,Pressable} from 'react-native';
+import {Alert,BackHandler,View,Pressable} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import {isConnectionError} from '../../http';
 import {requestApi,recordListPath} from '../services/api';
@@ -69,14 +69,14 @@ export default function FieldOpsApp({lang,setLang}){
  const goBack=()=>{const next=backDestination(user?.role,tab,workspaceOpen);if(!next)return false;if(next.tab===tab){loadId.current++;detailId.current++;setWorkspaceOpen(false);setSelected(null);setOpening(null);setRecords([]);setSummary(null);setLoading(false)}else switchTab(next.tab);return true};
  useEffect(()=>{if(!user||user.must_change_password||selected)return;const sub=BackHandler.addEventListener('hardwareBackPress',goBack);return()=>sub.remove()},[user,tab,workspaceOpen,selected]);
  const top=<AppHeader lang={lang} user={user} tab={tab} workspace={workspace} workspaceOpen={workspaceOpen} signingOut={signingOut} logout={logout} onProfile={()=>switchTab('profile')} onBack={goBack}/>;
- if(restoring)return <SafeAreaView style={styles.safe}><Loading lang={lang} screen label="Restoring your session…"/></SafeAreaView>;
+ if(restoring)return <View style={styles.safe}><Loading lang={lang} screen label="Restoring your session…"/></View>;
  if(restoreError)return <RecoveryScreen lang={lang} top={top} restoreError={restoreError} restore={restore} clearSession={clearSession}/>;
  if(user?.must_change_password)return <PasswordChangeScreen {...{lang,top,busy,error,oldPassword,setOldPassword,newPassword,setNewPassword,confirmPassword,setConfirmPassword,changePassword}}/>;
  if(!user)return <LoginScreen {...{lang,setLang,top,email,setEmail,password,setPassword,field,setField,server,setServer,error,busy,login}}/>;
- return <SafeAreaView style={styles.safe}><StatusBar barStyle="light-content" backgroundColor={colors.header}/>{top}
+ return <View style={styles.safe}>{top}
  {connectionError&&<View style={styles.connection}><Text accessibilityLiveRegion="polite" style={styles.error}>{localizedMessage(lang,connectionError)} {tt('Changes are not queued offline.')}</Text><Pressable style={styles.touch} onPress={()=>isRecordRoute(tab,workspaceOpen)?refresh():tab==='profile'?call('/me').catch(()=>{}):setRouteRevision(v=>v+1)}><Text style={styles.refresh}>{tt('Retry connection')}</Text></Pressable></View>}
- {tab==='profile'?<ProfileSettings user={user} lang={lang} workspaceLabel={user.role==='admin'?'All workspaces':modules[user.module]?.label} call={call} onUser={value=>{setUser(value);setLang(language(value.locale));SecureStore.setItemAsync(languageKey,language(value.locale)).catch(()=>{})}} logout={logout} signingOut={signingOut}/>:tab==='home'||tab==='overview'?<RoleHome key={user.id+'-'+tab} {...{lang,user,workspace,call,switchTab}} openWorkspace={switchWorkspace} openFiltered={openFiltered} revision={routeRevision}/>:tab==='workspaces'&&!workspaceOpen?<WorkspaceDirectory lang={lang} openWorkspace={switchWorkspace}/>:tab==='team'&&user.role!=='employee'?<TeamDirectory key={user.id} {...{lang,user,call}} revision={routeRevision}/>:tab==='activity'&&user.role!=='employee'?<ActivityScreen key={user.id} {...{lang,user,workspace,call}} revision={routeRevision}/>:isRecordRoute(tab,workspaceOpen)?<RecordsScreen {...{lang,user,workspace,switchWorkspace,loading,summary,search,setSearch,searchTerm,setSearchTerm,page,setPage,refresh,filter,setFilter,metric,setMetric,tab,error,stale,lastLoaded,records,opening,connectionError,openRecord,total}}/>:null}
+ <View style={styles.routeBody}>{tab==='profile'?<ProfileSettings user={user} lang={lang} workspaceLabel={user.role==='admin'?'All workspaces':modules[user.module]?.label} call={call} onUser={value=>{setUser(value);setLang(language(value.locale));SecureStore.setItemAsync(languageKey,language(value.locale)).catch(()=>{})}} logout={logout} signingOut={signingOut}/>:tab==='home'||tab==='overview'?<RoleHome key={user.id+'-'+tab} {...{lang,user,workspace,call,switchTab}} openWorkspace={switchWorkspace} openFiltered={openFiltered} revision={routeRevision}/>:tab==='workspaces'&&!workspaceOpen?<WorkspaceDirectory lang={lang} openWorkspace={switchWorkspace}/>:tab==='team'&&user.role!=='employee'?<TeamDirectory key={user.id} {...{lang,user,call}} revision={routeRevision}/>:tab==='activity'&&user.role!=='employee'?<ActivityScreen key={user.id} {...{lang,user,workspace,call}} revision={routeRevision}/>:isRecordRoute(tab,workspaceOpen)?<RecordsScreen {...{lang,user,workspace,switchWorkspace,loading,summary,search,setSearch,searchTerm,setSearchTerm,page,setPage,refresh,filter,setFilter,metric,setMetric,tab,error,stale,lastLoaded,records,opening,connectionError,openRecord,total}}/>:null}</View>
  <BottomNavigation lang={lang} role={user.role} tab={tab} switchTab={switchTab}/>
  {selected&&<RecordDetailScreen {...{lang,user,selected,closeRecord,busy,detailTab,setDetailTab,call,status,setStatus,reason,setReason,fieldNote,setFieldNote,stale,connectionError,refresh,openRecord,update}}/>}
- </SafeAreaView>;
+ </View>;
 }
