@@ -6,7 +6,9 @@
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "configure:updates": "node scripts/configure-updates.mjs",
+    "update:preview": "eas update --channel preview --platform android --environment preview"
   },
   "dependencies": {
     "expo": "~57.0.0",

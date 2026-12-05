@@ -35,3 +35,7 @@
 
 ## Typography refinement before Phase 2 Android build
 - Web and mobile use Inter for English, Vazirmatn for Dari, and Noto Sans Arabic for Pashto, with regular through extra-bold weights. Web uses Google Fonts CSS with local fallbacks; mobile bundles fonts with expo-font and falls back to system fonts on a loading error. Mobile font loading does not require a network request at runtime. The existing Expo app.json, project link, backend and database are unchanged. Full language translation and on-device visual checks remain separate acceptance tasks.
+
+## EAS Update preparation
+- Preview build profile now uses channel and environment preview. Added mobile configuration validator and explicit update:preview publishing command; see docs/EAS-UPDATE.md.
+- Pending authenticated local setup: SDK-compatible expo-updates install, EAS update:configure using the existing project ID, fingerprint runtime verification, preview API environment configuration, commit generated config/dependency lockfile, and first compatible APK installation. No actual OTA publication or device verification yet. Existing database, app identity and signing credentials untouched.
