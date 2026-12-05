@@ -6,7 +6,7 @@ import {once} from 'node:events';
 test('transport handles JSON, binary download, HTTP errors and timeout without retry',async()=>{
  let writes=0;
  const server=createServer((req,res)=>{
-  if(req.url==='/slow'){writes++;setTimeout(()=>res.end('{}'),150);return}
+  if(req.url==='/slow'){writes++;setTimeout(()=>res.end('{}'),500);return}
   if(req.url==='/denied'){res.statusCode=401;res.end('{"error":"Session expired"}');return}
   if(req.url==='/csv'){res.setHeader('X-Export-Count','1');res.end('name\nsample');return}
   if(req.url==='/bad'){res.end('not json');return}
@@ -18,6 +18,6 @@ test('transport handles JSON, binary download, HTTP errors and timeout without r
   const csv=await http(base+'/csv',{},'blob');assert.equal(await csv.data.text(),'name\nsample');assert.equal(csv.headers.get('X-Export-Count'),'1');
   await assert.rejects(http(base+'/denied'),e=>e.status===401&&!isConnectionError(e));
   await assert.rejects(http(base+'/bad'),e=>e.code==='INVALID_RESPONSE');
-  await assert.rejects(http(base+'/slow',{method:'POST'},'json',35),e=>e.code==='REQUEST_TIMEOUT'&&isConnectionError(e));assert.equal(writes,1);
+  await assert.rejects(http(base+'/slow',{method:'POST'},'json',180),e=>e.code==='REQUEST_TIMEOUT'&&isConnectionError(e));assert.equal(writes,1);
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
 });

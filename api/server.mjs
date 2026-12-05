@@ -55,7 +55,7 @@ async function serialExists(module,payload,excludeId){
 }
 app.post('/api/login',limits.login,async(req,res)=>{
  const {email,password,field}=req.body||{};
- if(typeof email!=='string'||typeof password!=='string'||email.length>254||Buffer.byteLength(password,'utf8')>4096||(field!==undefined&&field!==''&&(typeof field!=='string'||!Object.hasOwn(modules,field))))return fail(res,401,'Invalid credentials');
+ if(typeof email!=='string'||typeof password!=='string'||email.length>254||Buffer.byteLength(password,'utf8')>4096||(field!=null&&field!==''&&(typeof field!=='string'||!Object.hasOwn(modules,field))))return fail(res,401,'Invalid credentials');
  try{
  const candidate=await db.prepare('SELECT * FROM users WHERE email=? COLLATE NOCASE').get(email.trim());
  const matched=await bcrypt.compare(password,candidate?.password_hash||dummyHash);
