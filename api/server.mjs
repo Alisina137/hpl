@@ -122,7 +122,7 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
 app.patch('/api/:module/records/:id/assign',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
  const target=await db.prepare('SELECT id FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
- const user=await db.prepare('SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'').get(req.body?.userId,req.params.module);
+ const user=await db.prepare("SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'").get(req.body?.userId,req.params.module);
  if(!target||!user)return fail(res,404,'Record or employee not found in this workspace');
  await db.prepare('UPDATE records SET assigned_to=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(user.id,target.id);
  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(req.params.module,target.id,req.user.id,'assigned');res.json({ok:true});
