@@ -4,8 +4,20 @@ import {dirname,resolve} from 'node:path';
 import bcrypt from 'bcryptjs';
 import {keys,modules} from './modules.mjs';
 const location=process.env.DB_PATH||'api/data/fieldops.sqlite';
-if(location!==':memory:')mkdirSync(dirname(resolve(location)),{recursive:true});
-export const db=new DatabaseSync(location);
+if(!process.env.DATABASE_URL&&location!==':memory:')mkdirSync(dirname(resolve(location)),{recursive:true});
+export const db=process.env.DATABASE_URL?await (await import('./postgres.mjs')).createPostgresDb(process.env.DATABASE_URL):new DatabaseSync(location);
+if(process.env.DATABASE_URL&&process.env.DATABASE_URL.startsWith('pg-mem://')&&process.env.SEED_DEMO!=='false'){
+ const password=process.env.DEMO_PASSWORD||'DemoPass2026!';
+ const insert=db.prepare('INSERT INTO users(name,email,password_hash,role,module) VALUES(?,?,?,?,?)');
+ await insert.run('Demo Admin','admin@demo.local',bcrypt.hashSync(password,12),'admin',null);
+ for(const key of keys)await insert.run(`${key[0].toUpperCase()+key.slice(1)} Employee`,`${key}@demo.local`,bcrypt.hashSync(password,12),'employee',key);
+ const record=db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)');
+ for(const [module,key,name,payload] of [
+  ['operations','OPS-100','Kabul field visit',{location:'Sharenaw, Kabul',priority:'High'}],
+  ['logistics','SHP-200','Medical supplies delivery',{origin:'Kabul',destination:'Herat'}]
+ ])await record.run(module,key,name,JSON.stringify(payload),modules[module].statuses[0]);
+}
+if(!process.env.DATABASE_URL){
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','manager','employee')), module TEXT, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL);
@@ -24,4 +36,9 @@ if(!db.prepare('SELECT id FROM users LIMIT 1').get() && process.env.SEED_DEMO!==
  const record=db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)');
  const examples={operations:[['OPS-100','Kabul field visit',{location:'Sharenaw, Kabul',contact:'Site coordinator',priority:'High'}]],logistics:[['SHP-200','Medical supplies delivery',{origin:'Kabul',destination:'Herat',driver:'Unassigned'}]],recruitment:[['APP-300','Sample Candidate',{position:'Software Engineer',contact:'sample@example.test',source:'Career page'}]],inventory:[['AST-400','Laptop 014',{serial:'SN-DEMO-014',location:'Kabul office',holder:'Unassigned'}]],support:[['CASE-500','Website access request',{contact:'sample@example.test',channel:'Email',description:'Cannot open account page'}]]};
  for(const [module,rows] of Object.entries(examples))for(const [key,name,payload] of rows)record.run(module,key,name,JSON.stringify(payload),modules[module].statuses[0]);
+}
+db.transaction=async work=>{
+ db.exec('BEGIN IMMEDIATE');
+ try{const value=await work();db.exec('COMMIT');return value}catch(error){db.exec('ROLLBACK');throw error}
+};
 }

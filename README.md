@@ -77,3 +77,11 @@ The field selector is only a sign-in convenience. The server derives access from
 `api/` is an Express service backed by SQLite through Node's built-in `node:sqlite`; `web/` is React/Vite; `mobile/` is Expo/React Native. SQLite is a relational database suitable for a local demo. A hosted, multi-user deployment should migrate to PostgreSQL, enable TLS, add rate limiting and password recovery, manage secrets, and replace the demo account bootstrap. The current import size is 500 KB or 1,000 rows; search covers name and external ID. Mobile displays the first 20 matching records, and its dashboard count of assignments is based on that displayed page.
 
 Run `npm test` in the project root to check permissions, CSV import, assignment and deactivation.
+
+## PostgreSQL review deployment
+
+The API selects PostgreSQL when `DATABASE_URL` is set; local development defaults to SQLite. The same API routes and authorization rules are exercised by `npm run test:postgres` against an in-memory PostgreSQL-compatible test database. This is not a substitute for checking a real Neon connection.
+
+For an empty Neon database, use **one controlled migration owner** to run `npm run db:migrate` with `DATABASE_URL` in its private environment. Run it before starting the API. The migration is idempotent, tracked as schema version 1, and guarded by a PostgreSQL advisory lock. Then run `npm run db:bootstrap-admin` once with private `DATABASE_URL`, `ADMIN_EMAIL`, and a unique `ADMIN_PASSWORD` of at least 14 characters. It refuses to create a second administrator. The temporary password must be changed at first login. Do not put values in Git, screenshots or chat. Do not set `SEED_DEMO=true` on the hosted database or expose the local demo credentials online.
+
+Set `VITE_API_URL` to the HTTPS API origin at web build time and `EXPO_PUBLIC_API_URL` to the same origin for the mobile preview build. Verify a real account, an assigned mobile update, cross-department denial, persistence after restart, and CI before declaring the review deployment ready.

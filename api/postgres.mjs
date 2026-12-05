@@ -1,0 +1,57 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {readFile} from 'node:fs/promises';
+
+const scope=new AsyncLocalStorage();
+function parameterize(sql){
+ let index=0;
+ return sql.replace('email=? COLLATE NOCASE','LOWER(email)=LOWER(?)').replace(/\?/g,()=>'$'+(++index));
+}
+function normalize(row){
+ if(!row)return row;
+ return Object.fromEntries(Object.entries(row).map(([key,value])=>[key,value instanceof Date?value.toISOString():value]));
+}
+export async function createPostgresDb(url){
+ let Pool;
+ if(url.startsWith('pg-mem://')){
+  const {newDb}=await import('pg-mem');
+  const memory=newDb({autoCreateForeignKeyIndices:true});
+  Pool=memory.adapters.createPg().Pool;
+ }else{
+  ({Pool}=await import('pg'));
+ }
+ const pool=url.startsWith('pg-mem://')?new Pool():new Pool({connectionString:url,max:5,connectionTimeoutMillis:10000});
+ const query=(sql,args)=>{
+  // pg-mem does not implement SQL's ESCAPE clause; PostgreSQL uses the original SQL.
+  const statement=url.startsWith('pg-mem://')?sql.replaceAll(" ESCAPE '\\'",""):sql;
+  return scope.getStore()?.query(statement,args)||pool.query(statement,args);
+ };
+ const db={
+  prepare(sql){
+   const prepared=parameterize(sql);
+   return {
+    async get(...args){return normalize((await query(prepared,args)).rows[0])},
+    async all(...args){return (await query(prepared,args)).rows.map(normalize)},
+    async run(...args){
+     const table=/^\s*INSERT INTO (users|records|imports|audit)\b/i.exec(prepared)?.[1];
+     const statement=table&&!/RETURNING\b/i.test(prepared)?prepared+' RETURNING id':prepared;
+     const result=await query(statement,args);
+     return {lastInsertRowid:result.rows[0]?.id??null,changes:result.rowCount};
+    }
+   };
+  },
+  async exec(sql){await query(sql,[])},
+  async transaction(work){
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    const value=await scope.run(client,work);
+    await client.query('COMMIT');
+    return value;
+   }catch(error){await client.query('ROLLBACK');throw error}
+   finally{client.release()}
+  },
+  close(){return pool.end()}
+ };
+ if(url.startsWith('pg-mem://'))await db.exec(await readFile(new URL('./schema-postgres.sql',import.meta.url),'utf8'));
+ return db;
+}
