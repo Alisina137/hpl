@@ -82,6 +82,8 @@ test('A05/A06: provisioning, concurrent account changes, assignment lifecycle an
  const archiveEvents=await get('/support/activity?kind=archive',survivor);assert.doesNotMatch(JSON.stringify(archiveEvents),/Sensitive private archive reason/);
  const actorEvents=await get('/support/activity?actor='+employeeId,survivor);assert.ok(actorEvents.data.events.length>0);assert.ok(actorEvents.data.events.every(e=>String(e.actor_id)===String(employeeId)));
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kabul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const date=await get('/support/activity?from='+today+'&to='+today,survivor);assert.equal(date.status,200);assert.ok(date.data.total>0);
+ // Deliberately exceed a full page independent of race outcome or seeded fixtures.
+ for(let i=0;i<8;i++)await create('A05-PAGE-'+i,null);
  const page1=await get('/support/activity',survivor);assert.ok(page1.data.total>20);const page2=await get('/support/activity?page=2',survivor);assert.ok(!page1.data.events.some(e=>page2.data.events.some(x=>x.id===e.id)));
  const eventId=page1.data.events[0].id;
  for(const method of ['PATCH','DELETE']){const r=await fetch(base+'/support/activity/'+eventId,{method,headers:{Authorization:'Bearer '+survivor}});assert.ok([403,404,405].includes(r.status))}

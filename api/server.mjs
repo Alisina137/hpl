@@ -22,7 +22,7 @@ async function verifySession(req){
  if(!actor||actor.role!==req.user.role||actor.module!==req.user.module||actor.must_change_password)throw accountError(401,'Session changed. Sign in again.');
 }
 function validPassword(value){return typeof value==='string'&&value.length>=10&&Buffer.byteLength(value,'utf8')<=72}
-const validId=value=>/^[1-9][0-9]{0,14}$/.test(String(value));
+const validId=value=>(typeof value==='number'||typeof value==='string')&&/^[1-9][0-9]{0,14}$/.test(String(value));
 async function accountAudit(actor,subject,action,details={}){
  const module=subject.module||'accounts';
  const changes=accountChanges(details);
@@ -51,7 +51,7 @@ async function serialExists(module,payload,excludeId){
 }
 app.post('/api/login',async(req,res)=>{
  const {email,password,field}=req.body||{};
- if(typeof email!=='string'||typeof password!=='string'||email.length>254||Buffer.byteLength(password,'utf8')>72)return fail(res,401,'Invalid credentials');
+ if(typeof email!=='string'||typeof password!=='string'||email.length>254||Buffer.byteLength(password,'utf8')>4096)return fail(res,401,'Invalid credentials');
  try{
  const result=await db.transaction(async()=>{
   await lockAccounts();
@@ -372,7 +372,7 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
   if(assigned!=null&&!await eligibleAssignee(assigned,module))throw accountError(409,'Assignee is no longer eligible; reload this record');
   const result=await db.prepare('UPDATE records SET name=?,payload=?,status=?,assigned_to=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL'+(req.user.role==='employee'?' AND assigned_to=?':'')).run(row.name,JSON.stringify(row.payload),row.status,assigned,current.id,module,req.body.version,...(req.user.role==='employee'?[req.user.id]:[]));
   if(!result.changes)return false;
-  await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus,kind:nextStatus===current.status?'record':'status',details:{changes:recordChanges(module,current,row),reasonRecorded:!!reason}});
+  await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus+(reason?' — '+reason:''),kind:nextStatus===current.status?'record':'status',details:{changes:recordChanges(module,current,row),reasonRecorded:!!reason}});
   if((JSON.parse(current.payload).field_note||'')!==(row.payload.field_note||''))await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:'field note updated',kind:'record',details:{changes:[{field:'Field note',private:true}]}});
   if(String(assigned)!==String(current.assigned_to))await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:assigned==null?'unassigned':'assigned',kind:'assignment',details:{changes:[diff('Assignee ID',current.assigned_to==null?null:String(current.assigned_to),assigned==null?null:String(assigned))]}});
   return true;
@@ -419,7 +419,7 @@ app.post('/api/:module/records/:id/:action',async(req,res,next)=>{
   const invalidAssignee=!archiving&&current.assigned_to!=null&&!await eligibleAssignee(current.assigned_to,module);
   const result=await db.prepare('UPDATE records SET archived_at='+(archiving?'CURRENT_TIMESTAMP':'NULL')+(invalidAssignee?',assigned_to=NULL':'')+',version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=?').run(id,module,req.body.version);
   if(!result.changes)return false;
-  await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:archiving?'archived':'restored',kind:'archive',details:{changes:[diff('Archived',!archiving,archiving)],reasonRecorded:!!reason}});
+  await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:archiving?'archived — '+reason:'restored',kind:'archive',details:{changes:[diff('Archived',!archiving,archiving)],reasonRecorded:!!reason}});
   if(invalidAssignee)await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:'unassigned on restore — previous assignee #'+current.assigned_to,kind:'assignment',details:{changes:[diff('Assignee ID',String(current.assigned_to),null)]}});
   return true;
  });}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
@@ -481,7 +481,7 @@ app.post('/api/:module/import',async(req,res)=>{
    }else{
     const inserted=await db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status);id=inserted.lastInsertRowid;
    }
-   await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:prior?'import updated':'import created',kind:'import',details:{changes:recordChanges(module,prior,row),jobId:Number(saved.lastInsertRowid),reasonRecorded:!!reason}});
+   await appendAudit(db,{module,recordId:id,actorId:req.user.id,action:(prior?'import updated':'import created')+(reason?' — '+reason:''),kind:'import',details:{changes:recordChanges(module,prior,row),jobId:Number(saved.lastInsertRowid),reasonRecorded:!!reason}});
   }
   await appendAudit(db,{module,actorId:req.user.id,action:'import completed — job '+saved.lastInsertRowid,kind:'import',details:{jobId:Number(saved.lastInsertRowid),...plan.counts}});
   return importResult(await db.prepare('SELECT * FROM imports WHERE id=? AND module=?').get(saved.lastInsertRowid,module));
