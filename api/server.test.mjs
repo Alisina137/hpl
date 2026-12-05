@@ -10,6 +10,9 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api('/operations/records',logistics)).status,403);
  assert.equal((await api('/logistics/records',logistics)).status,200);
  assert.equal((await api('/login',null,'POST',{email:'logistics@demo.local',password:'DemoPass2026!',field:'support'})).status,403);
+ assert.equal((await api('/overview',logistics)).status,403);
+ const overview=await api('/overview',admin);assert.equal(overview.status,200);assert.equal(Object.keys(overview.data).length,5);
+ assert.equal((await api('/logistics/records?assignment=invalid',admin)).status,400);
  const csv='external_key,name,origin,destination,status\nSHIP-1,New dispatch,Kabul,Herat,Pending\nSHIP-1,Updated dispatch,Kabul,Mazar,In transit\nSHIP-2,Bad row,Kabul,Kandahar,Not valid\n';
  const imported=await api('/logistics/import',admin,'POST',{csv});assert.equal(imported.status,200);assert.deepEqual([imported.data.inserted,imported.data.updated,imported.data.rejected],[1,1,1]);
  const records=await api('/logistics/records?q=SHIP-1',logistics);assert.equal(records.data.total,1);assert.equal(records.data.records[0].name,'Updated dispatch');
@@ -17,6 +20,12 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api(`/logistics/records/${id}`,logistics,'PATCH',{status:'Delivered'})).status,403);
  const user=(await api('/users',admin)).data.find(x=>x.email==='logistics@demo.local');
  assert.equal((await api(`/logistics/records/${id}/assign`,admin,'PATCH',{userId:user.id})).status,200);
+ const mine=await api('/logistics/records?assignment=mine',logistics);assert.equal(mine.data.total,1);assert.equal(mine.data.records[0].id,id);
+ assert.equal((await api('/logistics/summary',logistics)).data.myAssignments,1);
+ assert.equal((await api('/logistics/summary',logistics)).data.lastImport,null);
+ assert.equal((await api(`/logistics/records/${id}`,logistics)).status,200);
+ assert.equal((await api(`/operations/records/${id}`,logistics)).status,403);
+ assert.equal((await api('/logistics/records?assignment=unassigned',admin)).data.records.some(r=>r.id===id),false);
  assert.equal((await api(`/logistics/records/${id}`,logistics,'PATCH',{status:'Delivered'})).status,200);
  assert.equal((await api(`/logistics/records/${id}`,logistics,'PATCH',{name:'Unauthorized rename',status:'Delivered'})).status,403);
  // Phase 2A: reject backwards employee changes, require a recovery reason,

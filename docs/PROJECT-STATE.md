@@ -19,3 +19,8 @@
 - Domain-required fields, date/choice/length checks, reusable field metadata, visible form errors, department-specific form names and multiline controls. Legacy employee status-only updates remain possible; managers must complete missing required fields before editing. Existing payloads preserved.
 - Inventory serial uniqueness is case-insensitive and trimmed; API preflight plus SQLite/PostgreSQL unique indexes prevent duplicates (including imports); migration 002 is additive and refuses existing duplicate data. In-memory PostgreSQL compatibility tests use preflight rather than the real expression index.
 - Full typed relational detail tables, archive/restore, durable versions, detailed dashboard/mobile navigation, and hosted acceptance remain open. No full Phase 2 closure yet.
+
+## Phase 2C — Department dashboards and record interfaces
+- Admin organization overview; per-department real record/assignment totals and status breakdowns; specialized record columns and read-only detail modal. Scoped API detail/summary, assignment filters, numeric PostgreSQL counts; overview admin-only.
+- Mobile My Work, Records and Profile tabs; server-side status/assignment filters, pagination, full assigned count, fresh record detail and reason field for manager recovery. Existing app clients remain compatible. No schema migration.
+- Tests cover overview role isolation, summary counts, assignment filtering and detail authorization. Full locale/RTL polish, durable versioning, archive/restore, and hosted acceptance remain pending; Phase 2B manual checklist not fully confirmed.

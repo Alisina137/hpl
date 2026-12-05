@@ -80,21 +80,42 @@ app.patch('/api/users/:id',async(req,res)=>{
  if(password!==undefined){if(String(password).length<10)return fail(res,400,'Password must be at least 10 characters');await db.prepare('UPDATE users SET password_hash=?,must_change_password=1 WHERE id=?').run(bcrypt.hashSync(password,12),target.id);await db.prepare('DELETE FROM sessions WHERE user_id=?').run(target.id)}
  res.json(publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(target.id)));
 });
-app.use('/api/:module',scope);
-app.get('/api/:module/summary',async(req,res)=>{
- const rows=await db.prepare('SELECT status,COUNT(*) count FROM records WHERE module=? GROUP BY status').all(req.params.module);
- const last=await db.prepare('SELECT * FROM imports WHERE module=? ORDER BY id DESC LIMIT 1').get(req.params.module);
- res.json({total:rows.reduce((n,r)=>n+Number(r.count),0),byStatus:rows,lastImport:last?{...last,errors:JSON.parse(last.errors)}:null});
+async function workspaceSummary(module,user){
+ const grouped=await db.prepare('SELECT status,assigned_to,COUNT(*) count FROM records WHERE module=? GROUP BY status,assigned_to').all(module);
+ const counts=new Map();let total=0,assigned=0,mine=0;
+ for(const row of grouped){const n=Number(row.count);total+=n;counts.set(row.status,(counts.get(row.status)||0)+n);if(row.assigned_to!=null)assigned+=n;if(String(row.assigned_to)===String(user.id))mine+=n}
+ const last=user.role==='employee'?null:await db.prepare('SELECT * FROM imports WHERE module=? ORDER BY id DESC LIMIT 1').get(module);
+ return {total,assigned,unassigned:total-assigned,myAssignments:mine,byStatus:[...counts].map(([status,count])=>({status,count})),lastImport:last?{...last,errors:JSON.parse(last.errors)}:null};
+}
+app.get('/api/overview',async(req,res)=>{
+ if(req.user.role!=='admin')return fail(res,403,'Admin access required');
+ const summaries=await Promise.all(keys.map(async key=>[key,await workspaceSummary(key,req.user)]));
+ res.json(Object.fromEntries(summaries));
 });
+app.use('/api/:module',scope);
+app.get('/api/:module/summary',async(req,res)=>res.json(await workspaceSummary(req.params.module,req.user)));
+function recordView(row,module,role){
+ const allowed=statusChoices(module,row.status,role);
+ return {...row,payload:JSON.parse(row.payload),allowed_statuses:allowed,reason_statuses:allowed.filter(next=>requiresReason(module,row.status,next))};
+}
 app.get('/api/:module/records',async(req,res)=>{
  const q=String(req.query.q||'').slice(0,100), status=String(req.query.status||'');
  if(status&&!modules[req.params.module].statuses.includes(status))return fail(res,400,'Invalid status');
  const page=Math.min(1000,Math.max(1,Number.parseInt(req.query.page,10)||1));
  const args=[req.params.module,`%${q.replace(/[\\%_]/g,'\\$&')}%`,`%${q.replace(/[\\%_]/g,'\\$&')}%`,status,status];
- const filter="module=? AND (name LIKE ? ESCAPE '\\' OR external_key LIKE ? ESCAPE '\\') AND (?='' OR status=?)";
+ const assignment=String(req.query.assignment||'all');
+ if(!['all','mine','unassigned'].includes(assignment))return fail(res,400,'Invalid assignment filter');
+ let filter="module=? AND (name LIKE ? ESCAPE '\\' OR external_key LIKE ? ESCAPE '\\') AND (?='' OR status=?)";
+ if(assignment==='mine'){filter+=' AND assigned_to=?';args.push(req.user.id)}
+ if(assignment==='unassigned')filter+=' AND assigned_to IS NULL';
  const total=Number((await db.prepare(`SELECT count(*) count FROM records WHERE ${filter}`).get(...args)).count);
- const records=(await db.prepare(`SELECT * FROM records WHERE ${filter} ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?`).all(...args,(page-1)*20)).map(r=>({...r,payload:JSON.parse(r.payload),allowed_statuses:statusChoices(req.params.module,r.status,req.user.role),reason_statuses:statusChoices(req.params.module,r.status,req.user.role).filter(next=>requiresReason(req.params.module,r.status,next))}));
+ const records=(await db.prepare(`SELECT * FROM records WHERE ${filter} ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?`).all(...args,(page-1)*20)).map(r=>recordView(r,req.params.module,req.user.role));
  res.json({records,total,page});
+});
+app.get('/api/:module/records/:id',async(req,res)=>{
+ const row=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
+ if(!row)return fail(res,404,'Record not found');
+ res.json(recordView(row,req.params.module,req.user.role));
 });
 app.post('/api/:module/records',async(req,res)=>{
  const module=req.params.module;let row;
