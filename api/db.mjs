@@ -36,6 +36,8 @@ for(const [name,type] of [['job_key','TEXT'],['request_hash','TEXT'],['unchanged
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS imports_job_key_unique ON imports(job_key); CREATE INDEX IF NOT EXISTS imports_module_history ON imports(module,id);');
 const columns=db.prepare("PRAGMA table_info(users)").all().map(column=>column.name);
 if(!columns.includes('must_change_password'))db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0');
+if(!columns.includes('account_version'))db.exec('ALTER TABLE users ADD COLUMN account_version INTEGER NOT NULL DEFAULT 1');
+if(!columns.includes('last_login_at'))db.exec('ALTER TABLE users ADD COLUMN last_login_at TEXT');
 if(!columns.includes('locale'))db.exec("ALTER TABLE users ADD COLUMN locale TEXT NOT NULL DEFAULT 'en'");
 if(!db.prepare('SELECT id FROM users LIMIT 1').get() && process.env.SEED_DEMO!=='false'){
  const password=process.env.DEMO_PASSWORD||'DemoPass2026!';

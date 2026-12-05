@@ -10,9 +10,32 @@ import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs
 const app=express();app.disable('x-powered-by');
 const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'});
 app.use((req,res,next)=>/^\/api\/[^/]+\/import(?:\/preview)?\/?$/.test(req.path)&&req.method==='POST'?importJson(req,res,next):normalJson(req,res,next));
-const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en'});
+const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en',account_version:Number(u.account_version),last_login_at:u.last_login_at??null});
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const fail=(res,code,message)=>res.status(code).json({error:message});
+const realPostgres=Boolean(process.env.DATABASE_URL&&!process.env.DATABASE_URL.startsWith('pg-mem://'));
+const accountError=(status,message)=>Object.assign(Error(message),{httpStatus:status});
+async function lockAccounts(){if(realPostgres)await db.prepare('SELECT pg_advisory_xact_lock(61710716)').get()}
+async function verifySession(req){
+ const actor=await db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1').get(hash(req.token),Date.now());
+ if(!actor||actor.role!==req.user.role||actor.module!==req.user.module||actor.must_change_password)throw accountError(401,'Session changed. Sign in again.');
+}
+function validPassword(value){return typeof value==='string'&&value.length>=10&&Buffer.byteLength(value,'utf8')<=72}
+const validId=value=>/^[1-9][0-9]{0,14}$/.test(String(value));
+async function accountAudit(actor,subject,action,details={}){
+ const module=subject.module||'accounts';
+ await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,null,actor.id,'account '+action+' — '+JSON.stringify({accountId:String(subject.id),...details}));
+}
+async function eligibleAssignee(id,module){if(!validId(id))return null;return db.prepare("SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'").get(id,module)}
+async function releaseAssignments(target,actor){
+ const rows=await db.prepare('SELECT id,module FROM records WHERE assigned_to=? AND archived_at IS NULL').all(target.id);
+ // Version increment invalidates any form opened before account access changed.
+ for(const row of rows){
+  const result=await db.prepare('UPDATE records SET assigned_to=NULL,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND assigned_to=? AND archived_at IS NULL').run(row.id,target.id);
+  if(result.changes)await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(row.module,row.id,actor.id,'unassigned — account access changed; previous assignee #'+target.id);
+ }
+ return rows.length;
+}
 const duplicate=e=>e.code==='23505'||e.code?.startsWith('SQLITE_CONSTRAINT')||e.errcode===2067||e.errcode===1555;
 const conflictMessage=e=>String(e.constraint||e.message).includes('inventory_serial_unique')?'Inventory serial number already exists':'Record key or inventory serial already exists';
 async function serialExists(module,payload,excludeId){
@@ -24,11 +47,17 @@ async function serialExists(module,payload,excludeId){
 }
 app.post('/api/login',async(req,res)=>{
  const {email,password,field}=req.body||{};
- const user=await db.prepare('SELECT * FROM users WHERE email=? COLLATE NOCASE').get(String(email||'').trim());
- if(!user||!user.active||!bcrypt.compareSync(String(password||''),user.password_hash))return fail(res,401,'Invalid credentials');
- if(field&&user.role!=='admin'&&field!==user.module)return fail(res,403,'This account is not assigned to that workspace');
- const token=randomBytes(32).toString('hex');await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(token),user.id,Date.now()+7*86400000);
- res.json({token,user:publicUser(user)});
+ try{
+ const result=await db.transaction(async()=>{
+  await lockAccounts();
+  const user=await db.prepare('SELECT * FROM users WHERE email=? COLLATE NOCASE').get(String(email||'').trim());
+  if(!user||!user.active||!bcrypt.compareSync(String(password||''),user.password_hash))throw accountError(401,'Invalid credentials');
+  if(field&&user.role!=='admin'&&field!==user.module)throw accountError(403,'This account is not assigned to that workspace');
+  const token=randomBytes(32).toString('hex');await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(token),user.id,Date.now()+7*86400000);
+  await db.prepare('UPDATE users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?').run(user.id);
+  return {token,user:publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id))};
+ });res.json(result);
+ }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 });
 async function auth(req,res,next){
  const token=(req.headers.authorization||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1];
@@ -47,12 +76,16 @@ app.post('/api/logout',async(req,res)=>{await db.prepare('DELETE FROM sessions W
 app.post('/api/change-password',async(req,res)=>{
  const current=String(req.body?.currentPassword||''),replacement=String(req.body?.newPassword||'');
  if(!bcrypt.compareSync(current,req.user.password_hash))return fail(res,400,'Current password is incorrect');
- if(replacement.length<10||replacement.length>128)return fail(res,400,'New password must contain 10–128 characters');
+ if(!validPassword(replacement))return fail(res,400,'New password must contain at least 10 characters and at most 72 UTF-8 bytes');
  if(current===replacement)return fail(res,400,'Choose a different password');
- await db.transaction(async()=>{
-  await db.prepare('UPDATE users SET password_hash=?,must_change_password=0 WHERE id=?').run(bcrypt.hashSync(replacement,12),req.user.id);
+ try{await db.transaction(async()=>{
+  await lockAccounts();
+  const fresh=await db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1').get(hash(req.token),Date.now());
+  if(!fresh||fresh.password_hash!==req.user.password_hash)throw accountError(401,'Account changed. Sign in again.');
+  await db.prepare('UPDATE users SET password_hash=?,must_change_password=0,account_version=account_version+1 WHERE id=?').run(bcrypt.hashSync(replacement,12),req.user.id);
   await db.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').run(req.user.id,hash(req.token));
- });
+  await accountAudit(req.user,fresh,'password changed');
+ });}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
  res.json({user:publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id))});
 });
 app.patch('/api/me/locale',async(req,res)=>{
@@ -70,20 +103,65 @@ app.get('/api/users',async(req,res)=>{
 app.post('/api/users',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
  const {name,email,password,role,module}=req.body||{};
- if(!String(name||'').trim()||!/^\S+@\S+\.\S+$/.test(email||'')||String(password||'').length<10)return fail(res,400,'Name, valid email, and password of at least 10 characters required');
- if(!['admin','manager','employee'].includes(role)||role==='admin'&&req.user.role!=='admin'||!modules[module]&&role!=='admin')return fail(res,400,'Invalid role or workspace');
+ if(typeof name!=='string'||!name.trim()||name.trim().length>120||typeof email!=='string'||email.trim().length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||!validPassword(password))return fail(res,400,'Name, valid email and password (10 characters minimum, 72 UTF-8 bytes maximum) required');
  if(req.user.role==='manager'&&(role!=='employee'||module!==req.user.module))return fail(res,403,'Managers can only add employees to their workspace');
- try{let result=await db.prepare('INSERT INTO users(name,email,password_hash,role,module,must_change_password) VALUES(?,?,?,?,?,1)').run(name.trim(),email.trim().toLowerCase(),bcrypt.hashSync(password,12),role,role==='admin'?null:module);res.status(201).json(publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(result.lastInsertRowid)))}catch(e){if((e.code?.startsWith('SQLITE_CONSTRAINT')||e.code==='23505'))return fail(res,409,'Email already exists');throw e}
+ if(!['admin','manager','employee'].includes(role)||(role!=='admin'&&!Object.hasOwn(modules,module)))return fail(res,400,'Invalid role or workspace');
+ try{
+  const result=await db.transaction(async()=>{
+   await lockAccounts();await verifySession(req);
+   const inserted=await db.prepare('INSERT INTO users(name,email,password_hash,role,module,must_change_password) VALUES(?,?,?,?,?,1)').run(name.trim(),email.trim().toLowerCase(),bcrypt.hashSync(password,12),role,role==='admin'?null:module);
+   const user=await db.prepare('SELECT * FROM users WHERE id=?').get(inserted.lastInsertRowid);
+   await accountAudit(req.user,user,'created',{role:user.role,module:user.module});
+   return publicUser(user);
+  });res.status(201).json(result);
+ }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(duplicate(e))return fail(res,409,'Email already exists');throw e}
+});
+app.get('/api/users/:id/impact',async(req,res)=>{
+ if(req.user.role!=='admin')return fail(res,403,'Admin access required');
+ if(!validId(req.params.id))return fail(res,404,'User not found');
+ const target=await db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
+ if(!target)return fail(res,404,'User not found');
+ const activeAssignments=Number((await db.prepare('SELECT count(*) count FROM records WHERE assigned_to=? AND archived_at IS NULL').get(target.id)).count);
+ const archivedAssignments=Number((await db.prepare('SELECT count(*) count FROM records WHERE assigned_to=? AND archived_at IS NOT NULL').get(target.id)).count);
+ res.json({user:publicUser(target),activeAssignments,archivedAssignments,self:String(target.id)===String(req.user.id)});
 });
 app.patch('/api/users/:id',async(req,res)=>{
  if(req.user.role!=='admin')return fail(res,403,'Admin access required');
- const target=await db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
- if(!target)return fail(res,404,'User not found');
- if(target.id===req.user.id)return fail(res,400,'Cannot change your own account here');
- const {active,password}=req.body||{};
- if(typeof active==='boolean'){await db.prepare('UPDATE users SET active=? WHERE id=?').run(active?1:0,target.id);if(!active)await db.prepare('DELETE FROM sessions WHERE user_id=?').run(target.id)}
- if(password!==undefined){if(String(password).length<10)return fail(res,400,'Password must be at least 10 characters');await db.prepare('UPDATE users SET password_hash=?,must_change_password=1 WHERE id=?').run(bcrypt.hashSync(password,12),target.id);await db.prepare('DELETE FROM sessions WHERE user_id=?').run(target.id)}
- res.json(publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(target.id)));
+ if(!validId(req.params.id))return fail(res,404,'User not found');
+ if(String(req.params.id)===String(req.user.id))return fail(res,400,'Cannot change your own account here');
+ const body=req.body||{};
+ if(Object.keys(body).some(k=>!['active','password','role','module','account_version'].includes(k)))return fail(res,400,'Unsupported account change');
+ if(!Number.isInteger(body.account_version)||body.account_version<1)return fail(res,428,'Account version required; reload member details');
+ if(Object.hasOwn(body,'active')&&typeof body.active!=='boolean')return fail(res,400,'Invalid account status');
+ if(Object.hasOwn(body,'password')&&!validPassword(body.password))return fail(res,400,'Password must contain at least 10 characters and at most 72 UTF-8 bytes');
+ if(Object.hasOwn(body,'role')&&!['admin','manager','employee'].includes(body.role))return fail(res,400,'Invalid role');
+ try{
+  const result=await db.transaction(async()=>{
+   await lockAccounts();await verifySession(req);
+   const target=await db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
+   if(!target)throw accountError(404,'User not found');
+   if(Number(target.account_version)!==body.account_version)throw accountError(409,'Account changed since it was opened. Reload member details.');
+   const role=body.role??target.role,active=body.active??Boolean(target.active);
+   const module=role==='admin'?null:(Object.hasOwn(body,'module')?body.module:target.module);
+   if(role!=='admin'&&!Object.hasOwn(modules,module))throw accountError(400,'Select a valid workspace');
+   const accessChanged=role!==target.role||module!==target.module,activeChanged=active!==Boolean(target.active),reset=Object.hasOwn(body,'password');
+   if(!accessChanged&&!activeChanged&&!reset)return {...publicUser(target),releasedAssignments:0};
+   if(target.role==='admin'&&target.active&&(!active||role!=='admin')){
+    const count=Number((await db.prepare("SELECT count(*) count FROM users WHERE role='admin' AND active=1").get()).count);
+    if(count<=1)throw accountError(409,'At least one active administrator is required');
+   }
+   const revoke=accessChanged||!active||reset;
+   const released=(!active||accessChanged)?await releaseAssignments(target,req.user):0;
+   const changed=await db.prepare('UPDATE users SET role=?,module=?,active=?,password_hash=?,must_change_password=?,account_version=account_version+1 WHERE id=? AND account_version=?').run(role,module,active?1:0,reset?bcrypt.hashSync(body.password,12):target.password_hash,reset?1:target.must_change_password,target.id,body.account_version);
+   if(!changed.changes)throw accountError(409,'Account changed; reload member details');
+   if(revoke)await db.prepare('DELETE FROM sessions WHERE user_id=?').run(target.id);
+   const current=await db.prepare('SELECT * FROM users WHERE id=?').get(target.id);
+   const details={before:{role:target.role,module:target.module,active:Boolean(target.active)},after:{role,module,active},passwordReset:reset,releasedAssignments:released};
+   await accountAudit(req.user,target,activeChanged?(active?'reactivated':'deactivated'):accessChanged?'access changed':'temporary password reset',details);
+   if(current.module!==target.module)await accountAudit(req.user,current,'access received',details);
+   return {...publicUser(current),releasedAssignments:released};
+  });res.json(result);
+ }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 });
 async function workspaceSummary(module,user){
  const grouped=await db.prepare('SELECT status,assigned_to,COUNT(*) count FROM records WHERE module=? AND archived_at IS NULL GROUP BY status,assigned_to').all(module);
@@ -130,13 +208,15 @@ app.post('/api/:module/records',async(req,res)=>{
  }
  try{
   const id=await db.transaction(async()=>{
+   await lockAccounts();await verifySession(req);
+   if(assigned!=null&&!await eligibleAssignee(assigned,module))throw accountError(409,'Employee is no longer eligible; choose another assignee');
    const result=await db.prepare('INSERT INTO records(module,external_key,name,payload,status,assigned_to) VALUES(?,?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status,assigned);
    await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,result.lastInsertRowid,req.user.id,'created');
    if(assigned!=null)await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,result.lastInsertRowid,req.user.id,'assigned');
    return Number(result.lastInsertRowid);
   });
   res.status(201).json({id,version:1});
- }catch(e){if(duplicate(e))return fail(res,409,conflictMessage(e));throw e}
+ }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(duplicate(e))return fail(res,409,conflictMessage(e));throw e}
 });
 function checkVersion(req,res,current){
  if(!Number.isInteger(req.body?.version)||req.body.version<1){fail(res,428,'Record version required. Reload the web app or install the updated mobile app.');return false}
@@ -179,6 +259,8 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
   }
  }
  let changed;try{changed=await db.transaction(async()=>{
+  await lockAccounts();await verifySession(req);
+  if(assigned!=null&&!await eligibleAssignee(assigned,module))throw accountError(409,'Assignee is no longer eligible; reload this record');
   const result=await db.prepare('UPDATE records SET name=?,payload=?,status=?,assigned_to=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL'+(req.user.role==='employee'?' AND assigned_to=?':'')).run(row.name,JSON.stringify(row.payload),row.status,assigned,current.id,module,req.body.version,...(req.user.role==='employee'?[req.user.id]:[]));
   if(!result.changes)return false;
   await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus+(reason?' — '+reason:''));
@@ -186,7 +268,7 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
   if(String(assigned)!==String(current.assigned_to))await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,assigned==null?'unassigned':'assigned');
   return true;
  });
- }catch(e){if(duplicate(e))return fail(res,409,conflictMessage(e));throw e}
+ }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(duplicate(e))return fail(res,409,conflictMessage(e));throw e}
  if(!changed)return stale(req,res);
  res.json({ok:true,version:Number(current.version)+1});
 });
@@ -199,11 +281,13 @@ app.patch('/api/:module/records/:id/assign',async(req,res)=>{
  const value=req.body.userId;
  const user=value===null?null:await db.prepare("SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'").get(value,req.params.module);
  if(value!==null&&!user)return fail(res,404,'Active employee not found in this workspace');
- const changed=await db.transaction(async()=>{
+ let changed;try{changed=await db.transaction(async()=>{
+  await lockAccounts();await verifySession(req);
+  if(user&&!await eligibleAssignee(user.id,req.params.module))throw accountError(409,'Employee is no longer eligible; choose another assignee');
   const result=await db.prepare('UPDATE records SET assigned_to=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL').run(user?.id??null,target.id,req.params.module,req.body.version);
   if(!result.changes)return false;
   await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(req.params.module,target.id,req.user.id,user?'assigned':'unassigned');return true;
- });
+ });}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
  if(!changed)return stale(req,res);res.json({ok:true,version:Number(target.version)+1});
 });
 app.post('/api/:module/records/:id/:action',async(req,res,next)=>{
@@ -218,11 +302,15 @@ app.post('/api/:module/records/:id/:action',async(req,res,next)=>{
  if(archiving&&(!reason||reason.length>500))return fail(res,400,'Archive reason is required (1–500 characters)');
  if(!archiving&&await serialExists(module,JSON.parse(current.payload),current.id))return fail(res,409,'Inventory serial number already exists');
  if(Boolean(current.archived_at)===archiving)return fail(res,409,archiving?'Record is already archived':'Record is already active');
- const changed=await db.transaction(async()=>{
-  const result=await db.prepare('UPDATE records SET archived_at='+(archiving?'CURRENT_TIMESTAMP':'NULL')+',version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=?').run(id,module,req.body.version);
+ let changed;try{changed=await db.transaction(async()=>{
+  await lockAccounts();await verifySession(req);
+  const invalidAssignee=!archiving&&current.assigned_to!=null&&!await eligibleAssignee(current.assigned_to,module);
+  const result=await db.prepare('UPDATE records SET archived_at='+(archiving?'CURRENT_TIMESTAMP':'NULL')+(invalidAssignee?',assigned_to=NULL':'')+',version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=?').run(id,module,req.body.version);
   if(!result.changes)return false;
-  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,id,req.user.id,archiving?'archived — '+reason:'restored');return true;
- });
+  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,id,req.user.id,archiving?'archived — '+reason:'restored');
+  if(invalidAssignee)await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,id,req.user.id,'unassigned on restore — previous assignee #'+current.assigned_to);
+  return true;
+ });}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
  if(!changed)return stale(req,res);res.json({ok:true,version:Number(current.version)+1});
 });
 async function importPlan(module,csv,actorId){

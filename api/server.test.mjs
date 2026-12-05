@@ -2,7 +2,7 @@ import {parseCSV} from './importer.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 const dir=mkdtempSync(join(tmpdir(),'fieldops-test-'));const port=44100+Math.floor(Math.random()*1000);
 const child=spawn(process.execPath,['api/server.mjs'],{cwd:process.cwd(),env:{...process.env,DB_PATH:join(dir,'db.sqlite'),PORT:String(port)},stdio:'ignore'});
-async function api(path,token,method='GET',body){if(method==='PATCH'&&/\/records\/\d+(\/assign)?$/.test(path)&&body&&!Object.hasOwn(body,'version')){const current=await api(path.replace(/\/assign$/,''),token);if(current.status===200)body={...body,version:current.data.version}}const r=await fetch(`http://127.0.0.1:${port}/api${path}`,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()}}
+async function api(path,token,method='GET',body){if(method==='PATCH'&&/^\/users\/\d+$/.test(path)&&body&&!Object.hasOwn(body,'account_version')){const current=await api(path+'/impact',token);if(current.status===200)body={...body,account_version:current.data.user.account_version}}if(method==='PATCH'&&/\/records\/\d+(\/assign)?$/.test(path)&&body&&!Object.hasOwn(body,'version')){const current=await api(path.replace(/\/assign$/,''),token);if(current.status===200)body={...body,version:current.data.version}}const r=await fetch(`http://127.0.0.1:${port}/api${path}`,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()}}
 async function importCsv(module,token,csv){const preview=await api('/'+module+'/import/preview',token,'POST',{csv});if(preview.status!==200)return preview;return api('/'+module+'/import',token,'POST',{csv,previewToken:preview.data.previewToken,jobId:preview.data.jobId})}
 async function login(email,field){const r=await api('/login',null,'POST',{email,password:'DemoPass2026!',field});assert.equal(r.status,200);return r.data.token}
 test('role isolation, assignment, ingestion and account shutdown',async t=>{
@@ -58,7 +58,8 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  const opsEmployee=await login('operations@demo.local','operations');
  assert.equal((await api(`/operations/records/${opsRecord.id}`,opsEmployee,'PATCH',{status:'Completed'})).status,400);
  assert.equal((await api(`/operations/records/${opsRecord.id}`,opsEmployee,'PATCH',{status:'Assigned'})).status,200);
- assert.equal((await api('/users/'+user.id,admin,'PATCH',{active:false})).status,200);
+ const impact=await api('/users/'+user.id+'/impact',admin);assert.equal(impact.data.activeAssignments,1);
+ const disabled=await api('/users/'+user.id,admin,'PATCH',{active:false});assert.equal(disabled.status,200);assert.equal(disabled.data.releasedAssignments,1);assert.equal((await api(`/logistics/records/${id}`,admin)).data.assigned_to,null);assert.equal((await api('/logistics/summary',admin)).data.unassigned>=1,true);
  assert.equal((await api('/logistics/records',logistics)).status,401);
  const missing=await api('/logistics/records',admin,'POST',{external_key:'P2-MISSING',name:'Incomplete'});assert.equal(missing.status,400);
  const asset={external_key:'P2-A1',name:'Test asset',serial:' P2-SERIAL ',location:'Kabul'};
@@ -113,6 +114,10 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
   const reviewed=await api(route,managerToken);assert.equal(reviewed.data.status,next);assert.equal(reviewed.data.payload.field_note,'Mobile acceptance note');assert.ok(reviewed.data.history.some(e=>e.action==='assigned'));assert.ok(reviewed.data.history.some(e=>e.action==='field note updated'));
   assert.equal((await api(route,managerToken,'PATCH',{version,name:'Stale edit'})).status,409);
   const other=module==='operations'?'logistics':'operations';assert.equal((await api('/'+other+'/records',managerToken)).status,403);assert.equal((await api('/'+other+'/records',employeeToken)).status,403);
+  assert.equal((await api('/users/'+emp.data.id+'/impact',managerToken)).status,403);
+  assert.equal((await api('/users',managerToken,'POST',{name:'Forbidden',email:'forbidden-'+module+'@example.test',password:temp,role:'manager',module})).status,403);
+  assert.equal((await api('/users',managerToken,'POST',{name:'Forbidden',email:'other-'+module+'@example.test',password:temp,role:'employee',module:other})).status,403);
+  assert.equal((await api('/users/'+emp.data.id,managerToken,'PATCH',{active:false,account_version:1})).status,403);
   const managerExport=await api('/'+module+'/export/preview?q='+key+'&assignment=assigned',managerToken);assert.equal(managerExport.status,200);assert.equal(managerExport.data.total,1);assert.equal((await api('/'+other+'/export/preview',managerToken)).status,403);
   const unassigned=await api(route+'/assign',managerToken,'PATCH',{version:updated.data.version,userId:null});assert.equal(unassigned.status,200);
   assert.equal((await api(route,employeeToken,'PATCH',{version:updated.data.version,field_note:'Unauthorized'})).status,403);
@@ -160,6 +165,13 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal(changed.status,200);assert.equal(changed.data.user.must_change_password,false);
  assert.equal((await api('/operations/records',provisional)).status,200);
  assert.equal((await api('/login',null,'POST',{email:'new-ops@example.test',password:'TemporaryPass2026!'})).status,401);
+ const account=await api('/users/'+created.data.id+'/impact',admin);assert.ok(account.data.user.last_login_at);
+ assert.equal((await api('/users/'+created.data.id,admin,'PATCH',{active:false,account_version:null})).status,428);
+ assert.equal((await api('/users/'+created.data.id,admin,'PATCH',{active:false,password:'short',account_version:account.data.user.account_version})).status,400);
+ assert.equal((await api('/users/'+created.data.id+'/impact',admin)).data.user.active,true);
+ const moved=await api('/users/'+created.data.id,admin,'PATCH',{role:'manager',module:'support',account_version:account.data.user.account_version});assert.equal(moved.status,200);assert.equal(moved.data.module,'support');
+ assert.equal((await api('/users/'+created.data.id,admin,'PATCH',{active:false,account_version:account.data.user.account_version})).status,409);
+ assert.equal((await api('/operations/records',provisional)).status,401);
  assert.equal((await api('/users/'+created.data.id,admin,'PATCH',{password:'AnotherTempPassword2026!'})).status,200);
  assert.equal((await api('/operations/records',provisional)).status,401);
 });
