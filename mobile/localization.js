@@ -2823,6 +2823,10 @@ export const messages=Object.freeze({
   "Total records": [
     "تمام سوابق",
     "ټول ریکارډونه"
+  ],
+  "My work overview": [
+    "نمای کلی کارهای من",
+    "زما د چارو عمومي کتنه"
   ]
 });
 

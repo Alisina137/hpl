@@ -75,3 +75,6 @@ npx expo export --platform android --output-dir ../tmp/android-bundle
 ```
 
 CI also runs real isolated PostgreSQL acceptance and Chromium checks. Unit/API and browser tests do not replace actual Android, PDF visual, localization and accessibility sign-off. See [project state](docs/PROJECT-STATE.md), [security](docs/PHASE-5C-SECURITY.md), [data protection and recovery](docs/PHASE-5C-DATA-PROTECTION.md). Never use real staff information for the portfolio demo.
+
+### Mobile connection settings (Phase 6B)
+In Expo development, open Connection settings below the sign-in card to configure a trusted LAN API or emulator address. Installed release builds use the configured EXPO_PUBLIC_API_URL HTTPS origin (default review service); the address is read-only. Changing the release endpoint requires a compatible rebuilt/published bundle with explicit configuration. A stored session from another origin is cleared rather than forwarding its token. Do not use hosted credentials on the local fixture. Role-specific navigation is based on the authenticated server role; the sign-in workspace selection is not a permission grant.

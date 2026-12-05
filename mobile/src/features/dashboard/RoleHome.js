@@ -1,3 +1,5 @@
+import {SkeletonGroup,Bone} from '../../../Skeleton';
+import {styles as base} from '../../theme/styles';
 import React,{useState} from 'react';
 import {View,Pressable,StyleSheet} from 'react-native';
 import {Text} from '../../../typography';
@@ -13,8 +15,8 @@ export function WorkspaceDirectory({lang,openWorkspace}){return <Page lang={lang
 export default function RoleHome({lang,user,workspace,call,switchTab,openWorkspace,revision=0}){
  const [refresh,setRefresh]=useState(0),tt=value=>tr(lang,value),num=value=>formatNumber(lang,value),admin=user.role==='admin',employee=user.role==='employee';
  const state=useRemote(admin?'/overview':'/'+workspace+'/summary',call,revision+':'+refresh),retry=()=>setRefresh(v=>v+1),data=state.data;
- return <Page lang={lang} title={tt(admin?'Organization overview':employee?'Your work today':'Department overview')} description={admin?tt('One operational picture across all five departments.'):user.name+' · '+tt(modules[workspace]?.label)} loading={state.loading} refresh={retry}>
- <RouteResult lang={lang} state={state} retry={retry}>
+ return <Page lang={lang} title={tt(admin?'Organization overview':employee?'My work overview':'Department overview')} description={admin?tt('One operational picture across all five departments.'):user.name+' · '+tt(modules[workspace]?.label)} loading={state.loading} refresh={retry}>
+ <RouteResult lang={lang} state={state} retry={retry} skeleton={<SkeletonGroup lang={lang} label="Loading workspace metrics" style={{gap:spacing.md}}><View style={base.metrics}>{[0,1].map(i=><View key={i} style={base.metric}><Bone width="78%" height={14}/><Bone width="45%" height={28} style={{marginTop:8}}/></View>)}</View>{Array.from({length:admin?5:1},(_,i)=><View key={i} style={styles.card}><View style={{flexDirection:'row',gap:12,alignItems:'center'}}>{admin&&<Bone width={42} height={42}/>}<View style={{flex:1,gap:8}}><Bone width="70%" height={18}/><Bone width="48%" height={14}/>{!admin&&<Bone height={48}/>}</View></View></View>)}</SkeletonGroup>}>
  {data&&(admin?<><LogicalRow lang={lang}><MetricCard label={tt('Workspaces')} value={num(Object.keys(modules).length)}/><MetricCard label={tt('Total records')} value={num(Object.keys(modules).reduce((sum,key)=>sum+Number(data[key]?.total||0),0))}/></LogicalRow><WorkspaceCards lang={lang} data={data} openWorkspace={openWorkspace}/></>:<><LogicalRow lang={lang}><MetricCard label={tt('Total records')} value={num(data.total)}/><MetricCard label={tt(employee?'My assignments':'Unassigned')} value={num(employee?data.myAssignments:data.unassigned)}/></LogicalRow><Card><Text style={styles.name}>{tt(employee?'My work':'Records')}</Text><Text style={styles.caption}>{tt(employee?'Review your assigned work.':'Review records in your department.')}</Text><ActionButton label={tt(employee?'My work':'Records')} onPress={()=>switchTab(employee?'mine':'records')}/></Card></>)}
  </RouteResult>
  {!admin&&!employee&&<><ActionButton variant="secondary" label={tt('Team')} onPress={()=>switchTab('team')}/><ActionButton variant="secondary" label={tt('Activity')} onPress={()=>switchTab('activity')}/></>}

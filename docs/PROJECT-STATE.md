@@ -143,3 +143,5 @@
 
 ## Phase 6B — Role-specific navigation and login
 - Phase 6A CI passed all jobs. Added four employee tabs and five manager/admin tabs, real basic role home summaries, admin workspace directory, read-only scoped team and activity screens, branded header and profile avatar, Android Back, English/Dari/Pashto labels, pull-to-refresh and paginated API results. Modern login has department cards, optional assigned workspace and advanced connection settings; release uses configured HTTPS endpoint, local HTTP only in development. Existing compatible sessions preserved on the configured endpoint. No Router/native dependency migration or publication; advanced dashboards, team and audit functions remain later phases. CI and device acceptance pending.
+
+- Role home now uses metric/card-shaped skeletons and labels the employee summary as an overview, not a daily count. Sign-out action reflects pending state; switching routes/workspaces clears previous list errors and totals.
