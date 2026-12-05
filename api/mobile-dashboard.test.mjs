@@ -88,6 +88,14 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   const disabled=await send('/users/'+staff.id,admin,'PATCH',{account_version:staff.account_version,active:false});assert.equal(disabled.active,false);
   const enabled=await send('/users/'+staff.id,admin,'PATCH',{account_version:disabled.account_version,active:true});assert.equal(enabled.active,true);
   const reset=await send('/users/'+staff.id,admin,'PATCH',{account_version:enabled.account_version,password:'NewTemporary123!'});assert.equal(reset.must_change_password,true);assert.ok(!Object.hasOwn(reset,'password_hash'));
+  const subjectPath='/users/'+staff.id+'/history';
+  await get(subjectPath,boss,403);await get(subjectPath,worker,403);
+  const subject=await get(subjectPath,admin);assert.ok(subject.total>=4);assert.ok(subject.events.every(e=>String(e.meta.accountId)===String(staff.id)));assert.ok(!JSON.stringify(subject).includes('NewTemporary123!'));
+  const moved=await send('/users/'+staff.id,admin,'PATCH',{account_version:reset.account_version,role:'employee',module:'support'});
+  assert.equal(moved.module,'support');const across=await get(subjectPath,admin);assert.ok(across.events.some(e=>e.module==='support'));assert.ok(across.events.some(e=>e.module==='operations'));
+  const filtered=await get(path+'/history?kind=archive',boss);assert.equal(filtered.total,2);assert.ok(filtered.events.every(e=>e.kind==='archive'));
+  const employeeHistory=await get(path+'/history?kind=archive',worker);assert.equal(employeeHistory.total,2);assert.ok(employeeHistory.events.every(e=>e.actor_id===null&&Object.keys(e.meta).length===0));
+  await get(path+'/history?from=2026-02-30',boss,400);
   await get('/mobile-dashboard',worker,403);await get('/support/dashboard',boss,403);await get('/operations/dashboard-records?metric=invalid',admin,400);
  }finally{if(server){server.closeAllConnections();await new Promise(r=>server.close(r))}db?.close();rmSync(dir,{recursive:true,force:true})}
 });
