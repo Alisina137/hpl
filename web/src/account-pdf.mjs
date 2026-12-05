@@ -11,6 +11,20 @@ const PAGE_W=595.28,PAGE_H=841.89;
 const num=n=>Number(n.toFixed(2));
 const rgb=hex=>[0,2,4].map(i=>num(parseInt(hex.slice(i,i+2),16)/255)).join(' ');
 export const handoverFilename=id=>'fieldops-account-'+String(id).replace(/[^a-zA-Z0-9_-]/g,'_')+'.pdf';
+export const HANDOVER_APP_NAME='DHL';
+export const isHighlightedField=label=>['Full name','Email / login','Temporary password','Workspace','Sign-in field'].includes(label);
+export function handoverInstructions(role){
+ return role==='employee'?[
+  '1. Download DHL from the Google Play Store once it is published.',
+  'Until the store release, obtain the Android installation file from your administrator.',
+  '2. Open the app and select your assigned sign-in field.',
+  '3. Enter your email and temporary password, then change your password.'
+ ]:[
+  '1. Open the web application provided by your administrator.',
+  '2. Select your assigned sign-in field and enter your email and temporary password.',
+  '3. Replace the temporary password when prompted before accessing records.'
+ ];
+}
 export function handoverRows(account,password,issuer,workspace){
  const created=account.created_at?new Date(/Z$|[+-]\d\d:\d\d$/.test(account.created_at)?account.created_at:account.created_at.replace(' ','T')+'Z'):null;
  const date=created&&!Number.isNaN(created.getTime())?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kabul',dateStyle:'medium',timeStyle:'short',hourCycle:'h23'}).format(created)+' (Kabul)':'Not recorded';
@@ -60,10 +74,10 @@ function wrap(value,measure,width){
  for(const ch of units){if(line&&measure(line+ch)>width){lines.push(line);line=''}line+=ch}
  lines.push(line);return lines;
 }
-function unicodeImage(value,width,height,fontSize,bold=false){
+function unicodeImage(value,width,height,fontSize,bold=false,background='#ffffff'){
  const scale=3,canvas=document.createElement('canvas');canvas.width=Math.ceil(width*scale);canvas.height=Math.ceil(height*scale);
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('PDF rendering is unavailable in this browser');
- ctx.scale(scale,scale);ctx.fillStyle='#ffffff';ctx.fillRect(0,0,width,height);
+ ctx.scale(scale,scale);ctx.fillStyle=background;ctx.fillRect(0,0,width,height);
  ctx.font=(bold?'600 ':'400 ')+fontSize+'px Inter, Vazirmatn, "Noto Sans Arabic", Arial, sans-serif';
  ctx.fillStyle='#183b38';ctx.textBaseline='middle';ctx.textAlign='left';ctx.direction=/[\u0600-\u08ff]/u.test(value)?'rtl':'ltr';
  ctx.fillText(value,1,height/2,width-2);
@@ -78,45 +92,53 @@ export async function createAccountPdf(account,password,issuer,workspace){
  const rect=(x,y,w,h,color)=>commands.push(rgb(color)+' rg '+[x,PAGE_H-y-h,w,h].map(num).join(' ')+' re f');
  const line=(x,y,w,color)=>commands.push(rgb(color)+' RG 0.6 w '+num(x)+' '+num(PAGE_H-y)+' m '+num(x+w)+' '+num(PAGE_H-y)+' l S');
  const text=(value,x,y,size=11,font='F1',color='183b38')=>commands.push('BT /'+font+' '+size+' Tf '+rgb(color)+' rg 1 0 0 1 '+num(x)+' '+num(PAGE_H-y)+' Tm '+pdfString(value)+' Tj ET');
- const draw=(value,x,y,width,size=11,font='F1')=>{
+ const draw=(value,x,y,width,size=11,font='F1',background='#ffffff',bold=false)=>{
   if(ascii(value))text(value,x,y,size,font);
-  else{const height=size*1.7,im=unicodeImage(value,width,height,size,font==='F2'),index=images.push(im)-1;commands.push('/Span << /ActualText '+actualText(value)+' >> BDC q '+num(width)+' 0 0 '+num(height)+' '+num(x)+' '+num(PAGE_H-y-size*.45)+' cm /Im'+index+' Do Q EMC')}
+  else{const height=size*1.7,im=unicodeImage(value,width,height,size,bold||font==='F2',background),index=images.push(im)-1;commands.push('/Span << /ActualText '+actualText(value)+' >> BDC q '+num(width)+' 0 0 '+num(height)+' '+num(x)+' '+num(PAGE_H-y-size*.45)+' cm /Im'+index+' Do Q EMC')}
  };
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
  if(!ctx)throw Error('PDF rendering is unavailable in this browser');
  // Bound all values by the actual API validation limits. Fit table on A4 by wrapping
  // graphemes rather than trimming data (including the temporary password).
  const rows=handoverRows(account,password,issuer,workspace).map(([label,value])=>{
-  const size=11,secret=label==='Temporary password',font=secret?'F3':'F1';
-  ctx.font=size+'px Inter, Vazirmatn, "Noto Sans Arabic", Arial, sans-serif';
+  const highlighted=isHighlightedField(label),size=highlighted?12:11,secret=label==='Temporary password',font=secret?'F3':highlighted?'F2':'F1';
+  ctx.font=(highlighted?'600 ':'400 ')+size+'px Inter, Vazirmatn, "Noto Sans Arabic", Arial, sans-serif';
   const measure=str=>ascii(str)?str.length*size*(secret ? 0.6 : 0.96):ctx.measureText(str).width*1.12;
   const lines=wrap(value,measure,332);
-  return {label,lines,font,height:Math.max(31,lines.length*17+12)};
+  return {label,lines,font,size,highlighted,height:Math.max(highlighted?35:29,lines.length*17+12)};
  });
  const x=38,tableWidth=PAGE_W-76,labelWidth=154;let y=165;
  const header=(table=true)=>{
-  rect(0,0,PAGE_W,118,'12383a');rect(38,28,34,34,'bce46e');text('F',49,52,23,'F2','12383a');
-  text('FIELDOPS SUITE',84,43,19,'F2','ffffff');text('OPERATIONS MANAGEMENT',84,61,9,'F2','c8e0d5');
+  rect(0,0,PAGE_W,118,'12383a');
+  // Original provisional app mark: a teal tile and three ascending white/lime bars.
+  // Not the official DHL logistics company logo.
+  rect(38,24,44,44,'26776c');
+  rect(47,45,6,14,'d9f4b5');rect(57,37,6,22,'d9f4b5');rect(67,29,6,30,'bce46e');
+  text(HANDOVER_APP_NAME,94,45,24,'F2','ffffff');text('OPERATIONS MANAGEMENT',94,63,9,'F2','c8e0d5');
   text('ACCOUNT HANDOVER',38,96,16,'F2','ffffff');
   text('CONFIDENTIAL - LOGIN CREDENTIALS',38,145,10,'F2','a24f26');
   y=165;
   if(table){rect(x,y,tableWidth,26,'e4f0e9');text('ACCOUNT INFORMATION',x+11,y+17,10,'F2');text('DETAILS',x+labelWidth+11,y+17,10,'F2');y+=26}
  };
- const footer=()=>{line(x,PAGE_H-42,tableWidth,'dce8e3');text('FieldOps Suite  |  Confidential account handover',x,PAGE_H-25,9,'F1','64787c');text('Page '+pages.length,PAGE_W-80,PAGE_H-25,9,'F1','64787c')};
+ const footer=()=>{line(x,PAGE_H-42,tableWidth,'dce8e3');text(HANDOVER_APP_NAME+'  |  Confidential account handover',x,PAGE_H-25,9,'F1','64787c');text('Page '+pages.length,PAGE_W-80,PAGE_H-25,9,'F1','64787c')};
  const nextPage=table=>{footer();commands=[];pages.push(commands);header(table)};
  header();
  for(const row of rows){
   if(y+row.height>PAGE_H-56)nextPage(true);
-  rect(x,y,labelWidth,row.height,'f2f6f4');text(row.label,x+11,y+19,10,'F2');
-  row.lines.forEach((value,i)=>draw(value,x+labelWidth+11,y+19+i*17,tableWidth-labelWidth-22,11,row.font));
+  const bg=row.highlighted?'edf6e6':'ffffff';
+  if(row.highlighted){rect(x,y,tableWidth,row.height,bg);rect(x,y,3,row.height,'6da345')}
+  else rect(x,y,labelWidth,row.height,'f2f6f4');
+  text(row.label,x+11,y+19,10,'F2',row.highlighted?'175e51':'183b38');
+  row.lines.forEach((value,i)=>draw(value,x+labelWidth+11,y+19+i*17,tableWidth-labelWidth-22,row.size,row.font,'#'+bg,row.highlighted));
   line(x,y+row.height,tableWidth,'dce8e3');y+=row.height;
  }
- y+=25;if(y+90>PAGE_H-56)nextPage(false);
- text('FIRST SIGN-IN',x,y,11,'F2','145c54');
- text('1. Open the FieldOps Suite web or mobile application.',x,y+19);
- text('2. Select your assigned workspace and enter the email and temporary password.',x,y+36,10);
- text('3. Replace the temporary password when prompted before accessing records.',x,y+53,10);
- text('Share this file privately. Delete it once the password has been changed.',x,y+77,10,'F2','a24f26');
+ const instructions=handoverInstructions(account.role),boxHeight=40+instructions.length*17;
+ y+=19;if(y+boxHeight+20>PAGE_H-56)nextPage(false);
+ rect(x,y,tableWidth,boxHeight,'f2f6f4');
+ text('FIRST SIGN-IN',x+12,y+17,11,'F2','145c54');
+ instructions.forEach((value,i)=>text(value,x+12,y+36+i*17,10,'F1'));
+ y+=boxHeight+15;
+ text('Share this file privately. Delete it once the password has been changed.',x,y,10,'F2','a24f26');
  footer();
  return new Blob([encodeHandoverPdf(pages,images)],{type:'application/pdf'});
 }

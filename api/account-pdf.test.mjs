@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {handoverRows,handoverFilename,encodeHandoverPdf} from '../web/src/account-pdf.mjs';
+import {handoverRows,handoverFilename,encodeHandoverPdf,handoverInstructions,isHighlightedField,HANDOVER_APP_NAME} from '../web/src/account-pdf.mjs';
 test('handover uses actual creation date and exact temporary password',()=>{
  const account={id:42,name:'Sample employee',email:'sample@example.test',role:'employee',active:true,created_at:'2026-12-05T10:00:00.000Z'};
  const password='Example(\\)2026!';
@@ -29,5 +29,28 @@ test('long account handovers paginate rather than clip',async()=>{
   const pdf=await createAccountPdf({id:99,name:'W'.repeat(120),email:'w'.repeat(240)+'@example.test',role:'employee',active:true,created_at:'2026-12-05T10:00:00Z'},'W'.repeat(72),{name:'W'.repeat(120)},'Customer Support');
   const data=Buffer.from(await pdf.arrayBuffer()).toString('latin1');
   assert.match(data,/\/Count 2/);assert.match(data,/FIRST SIGN-IN/);assert.match(data,/Page 2/);
+ }finally{delete globalThis.document}
+});
+
+test('essential fields and employee-specific Play Store instructions',()=>{
+ const rows=handoverRows({id:1,name:'Test',email:'test@example.test',role:'employee',active:true},'Temporary123!',{name:'Admin'},'Inventory');
+ assert.deepEqual(rows.filter(([label])=>isHighlightedField(label)).map(([label])=>label),['Full name','Email / login','Temporary password','Workspace','Sign-in field']);
+ assert.equal(HANDOVER_APP_NAME,'DHL');
+ assert.match(handoverInstructions('employee')[0],/DHL.*Google Play Store.*once it is published/);
+ for(const role of ['manager','admin'])assert.ok(handoverInstructions(role).every(line=>!line.includes('Play Store')));
+});
+test('employee PDF contains highlighted rows and provisional app instructions',async()=>{
+ const {createAccountPdf}=await import('../web/src/account-pdf.mjs');
+ globalThis.document={createElement:()=>({getContext:()=>({measureText:value=>({width:value.length*11})})})};
+ try{
+  const account={id:42,name:'Sample employee',email:'sample@example.test',role:'employee',active:true,created_at:'2026-12-05T10:00:00Z'};
+  const pdf=await createAccountPdf(account,'Example2026!',{name:'Administrator'},'Inventory');
+  const data=Buffer.from(await pdf.arrayBuffer()).toString('latin1');
+  assert.match(data,/\(DHL\) Tj/);assert.match(data,/Google Play Store once it is published/);
+  assert.equal((data.match(/0\.43 0\.64 0\.27 rg /g)||[]).length,5);
+  assert.match(data,/\/F3 12 Tf/);
+  assert.match(data,/\/Count 1/);
+  const manager=Buffer.from(await (await createAccountPdf({...account,role:'manager'},'Example2026!',{name:'Administrator'},'Inventory')).arrayBuffer()).toString('latin1');
+  assert.doesNotMatch(manager,/Google Play Store/);
  }finally{delete globalThis.document}
 });
