@@ -56,3 +56,23 @@ test('employee PDF contains highlighted rows and provisional app instructions',a
   assert.doesNotMatch(manager,/Google Play Store/);
  }finally{delete globalThis.document}
 });
+
+test('localized account handovers preserve raw credentials and highlight five complete rows',async()=>{
+ const {createAccountPdf}=await import('../web/src/account-pdf.mjs');
+ const {tr}=await import('../mobile/localization.js');
+ // Mock only Canvas drawing; real visual shaping needs a browser with Arabic fonts.
+ const ctx={measureText:s=>({width:Array.from(s).length*6}),scale(){},fillRect(){},fillText(){}};
+ globalThis.document={createElement:()=>({getContext:()=>ctx,toDataURL:()=> 'data:image/jpeg;base64,/9j/2Q=='})};
+ const hex=s=>Array.from({length:s.length},(_,j)=>s.charCodeAt(j).toString(16).padStart(4,'0')).join('');
+ try{
+  for(const lang of ['fa','ps']){
+   const account={id:42,name:'Sample employee',email:'sample@example.test',role:'employee',active:true,created_at:'2026-12-05T10:00:00Z'};
+   const raw=Buffer.from(await (await createAccountPdf(account,'Example2026!',{name:'Administrator'},'Inventory',lang)).arrayBuffer()).toString('latin1');
+   assert.match(raw,/\(sample@example\.test\) Tj/);assert.match(raw,/\(Example2026!\) Tj/);
+   assert.ok(raw.includes('/ActualText <FEFF'+hex(tr(lang,'Full name'))+'>'));
+   assert.ok(raw.includes('/ActualText <FEFF'+hex(tr(lang,'ACCOUNT HANDOVER'))+'>'));
+   assert.equal((raw.match(/0\.89 0\.94 1 rg [\d.]+ [\d.]+ 519\.28 [\d.]+ re f/g)||[]).length,5);
+   assert.match(raw,/\/Subtype \/Image/);
+  }
+ }finally{delete globalThis.document}
+});

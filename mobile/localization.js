@@ -2291,6 +2291,34 @@ export const messages=Object.freeze({
   "↻ Refresh": [
     "↻ تازه‌سازی",
     "↻ تازه کول"
+  ],
+  "Invalid date": [
+    "تاریخ نامعتبر است.",
+    "نېټه ناسمه ده."
+  ],
+  "Use a valid date (YYYY-MM-DD)": [
+    "تاریخ معتبر وارد کنید (YYYY-MM-DD).",
+    "سمه نېټه دننه کړئ (YYYY-MM-DD)."
+  ],
+  "account sessions revoked": [
+    "جلسات حساب لغو شد",
+    "د حساب ناستې لغوه شوې"
+  ],
+  "Loading members": [
+    "بارگیری اعضا",
+    "غړي پورته کېږي"
+  ],
+  "Loading import history": [
+    "بارگیری تاریخچه ورود",
+    "د واردولو تاریخچه پورته کېږي"
+  ],
+  "Loading export activity": [
+    "بارگیری فعالیت صدور",
+    "د صادرولو فعالیت پورته کېږي"
+  ],
+  "Loading organization overview": [
+    "بارگیری نمای کلی سازمان",
+    "د ادارې عمومي کتنه پورته کېږي"
   ]
 });
 
