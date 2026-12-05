@@ -18,6 +18,13 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  const user=(await api('/users',admin)).data.find(x=>x.email==='logistics@demo.local');
  assert.equal((await api(`/logistics/records/${id}/assign`,admin,'PATCH',{userId:user.id})).status,200);
  assert.equal((await api(`/logistics/records/${id}`,logistics,'PATCH',{status:'Delivered'})).status,200);
+ assert.equal((await api(`/logistics/records/${id}`,logistics,'PATCH',{name:'Unauthorized rename',status:'Delivered'})).status,403);
+ const opsRecord=(await api('/operations/records',admin)).data.records[0];
+ const opsUser=(await api('/users',admin)).data.find(x=>x.email==='operations@demo.local');
+ assert.equal((await api(`/operations/records/${opsRecord.id}/assign`,admin,'PATCH',{userId:opsUser.id})).status,200);
+ const opsEmployee=await login('operations@demo.local','operations');
+ assert.equal((await api(`/operations/records/${opsRecord.id}`,opsEmployee,'PATCH',{status:'Completed'})).status,400);
+ assert.equal((await api(`/operations/records/${opsRecord.id}`,opsEmployee,'PATCH',{status:'Assigned'})).status,200);
  assert.equal((await api('/users/'+user.id,admin,'PATCH',{active:false})).status,200);
  assert.equal((await api('/logistics/records',logistics)).status,401);
  const created=await api('/users',admin,'POST',{name:'New Operations Employee',email:'new-ops@example.test',password:'TemporaryPass2026!',role:'employee',module:'operations'});

@@ -103,6 +103,13 @@ app.patch('/api/:module/records/:id',(req,res)=>{
  const module=req.params.module, current=db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,module);
  if(!current)return fail(res,404,'Record not found');
  if(req.user.role==='employee'&&current.assigned_to!==req.user.id)return fail(res,403,'Only assigned records can be updated');
+ if(req.user.role==='employee'){
+  if(!req.body||Object.keys(req.body).some(key=>key!=='status')||!Object.hasOwn(req.body,'status'))return fail(res,403,'Employees may update status only');
+  if(module==='operations'){
+   const steps=modules.operations.statuses;
+   if(steps.indexOf(req.body.status)!==steps.indexOf(current.status)+1)return fail(res,400,'Choose the next status in the workflow');
+  }
+ }
  let row;try{row=validateRow(module,{...JSON.parse(current.payload),...req.body,external_key:current.external_key,name:req.body?.name??current.name,status:req.body?.status??current.status})}catch(e){return fail(res,400,e.message)}
  db.prepare('UPDATE records SET name=?,payload=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(row.name,JSON.stringify(row.payload),row.status,current.id);
  db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,'updated');res.json({ok:true});

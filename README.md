@@ -68,6 +68,8 @@ SHIP-102,Invalid example,Kabul,Kandahar,Sam,Unknown
 - Manager: access their own workspace, add employees to it, create/import/assign/update its records.
 - Employee: read their own workspace and update only records assigned to their account.
 
+Employee edits are limited to status. For Field Operations, employees can advance only to the next stage; other module status rules are prototype behavior pending their domain lifecycle work.
+
 The field selector is only a sign-in convenience. The server derives access from the account and checks every protected endpoint. Session tokens are stored as hashes on the server; mobile tokens use the device secure store, and the web session is held in session storage. Passwords are hashed with bcrypt.
 
 ## Structure and limits
