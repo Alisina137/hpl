@@ -98,3 +98,5 @@
 
 ## Shared loading feedback
 - Added reusable web CSS and React Native Animated spinner, with teal/lime-compatible ring styling, compact action labels, localized existing sign-in labels, screen startup/session restore, scoped list/dashboard/history loading, record opening and account/data transfer operations. Reduced-motion support; no artificial delays or dependencies. Request counter displays a nonblocking web progress bar, individual operations clear in finally and stale record opening results are discarded on navigation. No database/API changes. Netlify remains stopped. CI and local/device visual acceptance pending.
+
+- Loading design simplified across web and mobile: bare animated ring only, transparent loading containers, no visible loading captions or tile; in-progress buttons show only a small spinner and keep accessibility labels. The web request bar is replaced by a small ring. No behavior, dependency, database or deployment configuration changes.
