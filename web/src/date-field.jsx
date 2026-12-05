@@ -14,13 +14,13 @@ export function LocalDateField({lang='en',value='',onChange,required=false,label
  const change=e=>{
   const raw=e.target.value;setDraft(raw);
   const iso=raw.trim()?fromSolarHijri(raw):'';
-  const bad=raw.trim()!==''&&!iso;
+  const bad=raw.trim()!==''&&!iso||required&&raw.trim()===''&&raw!=='';
   setInvalid(bad);
-  e.target.setCustomValidity(bad?tt('Invalid Solar Hijri date'):'');
+  e.target.setCustomValidity(bad?tt(raw.trim()?'Invalid Solar Hijri date':'Date is required'):'');
   if(!bad){last.current=iso;onChange(iso)}
  };
  return <span className="local-date">
   <input ref={input} type="text" dir="ltr" value={draft} required={required} disabled={disabled} aria-label={label+' — '+tt('Afghan Solar Hijri date')} aria-describedby={hint} aria-invalid={invalid||undefined} maxLength={10} placeholder={localizedDigits(lang,'1405/09/14')} onChange={change}/>
-  <small id={hint} className={invalid?'date-error':undefined}>{invalid?tt('Invalid Solar Hijri date'):tt('Enter year/month/day (Solar Hijri)')}{!invalid&&value&&<span className="date-reference"> · {tt('Gregorian date')}: <bdi dir="ltr">{value}</bdi></span>}</small>
+  <small id={hint} className={invalid?'date-error':undefined}>{invalid?tt(draft.trim()?'Invalid Solar Hijri date':'Date is required'):tt('Enter year/month/day (Solar Hijri)')}{!invalid&&value&&<span className="date-reference"> · {tt('Gregorian date')}: <bdi dir="ltr">{value}</bdi></span>}</small>
  </span>;
 }
