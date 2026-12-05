@@ -61,7 +61,8 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  const inventoryEmployee=await login('inventory@demo.local','inventory');
  assert.equal((await api(route+'/archive',inventoryEmployee,'POST',{version:saved.data.version})).status,403);
  assert.equal((await api(route+'/archive',admin,'POST',{version:before.version})).status,409);
- const archived=await api(route+'/archive',admin,'POST',{version:saved.data.version});assert.equal(archived.status,200);
+ assert.equal((await api(route+'/archive',admin,'POST',{version:saved.data.version})).status,400);
+ const archived=await api(route+'/archive',admin,'POST',{version:saved.data.version,reason:'Acceptance test archive'});assert.equal(archived.status,200);
  assert.equal((await api('/inventory/records?q=P2-A1',admin)).data.total,0);
  assert.equal((await api('/inventory/records?q=P2-A1&archive=archived',admin)).data.total,1);
  assert.equal((await api('/inventory/records?archive=archived',inventoryEmployee)).status,403);
@@ -71,6 +72,41 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  const restored=await api(route+'/restore',admin,'POST',{version:archived.data.version});assert.equal(restored.status,200);
  assert.equal((await api('/inventory/records?q=P2-A1',admin)).data.total,1);
  assert.equal((await api(route,admin)).data.name,'Revised asset');
+ // Phase 2E: isolated fixtures in every workspace. No hosted user records are modified.
+ const fixtures=[
+  ['operations',{location:'Test location',description:'Test task'},'Assigned','Completed'],
+  ['logistics',{origin:'A',destination:'B'},'In transit','Delivered'],
+  ['recruitment',{position:'Test position',contact:'sample@example.test'},'Screening','Hired'],
+  ['inventory',{serial:'P2E-SERIAL',location:'Test location'},'Assigned','Retired'],
+  ['support',{channel:'Email',description:'Test case'},'Investigating','Closed']
+ ];
+ for(const [module,fields,next,illegal] of fixtures){
+  const managerEmail='phase2-'+module+'@example.test',employeeEmail='phase2-employee-'+module+'@example.test',temp='TemporaryPass2026!',permanent='ChangedPassword2026!';
+  const mgr=await api('/users',admin,'POST',{name:'Test Manager',email:managerEmail,password:temp,role:'manager',module});assert.equal(mgr.status,201,module);
+  const emp=await api('/users',admin,'POST',{name:'Test Employee',email:employeeEmail,password:temp,role:'employee',module});assert.equal(emp.status,201,module);
+  async function activate(email){const logged=await api('/login',null,'POST',{email,password:temp,field:module});assert.equal(logged.status,200);const token=logged.data.token;assert.equal((await api('/change-password',token,'POST',{currentPassword:temp,newPassword:permanent})).status,200);return token}
+  const managerToken=await activate(managerEmail),employeeToken=await activate(employeeEmail);
+  const key='P2E-'+module;
+  const empty=await api('/'+module+'/records?q='+key,managerToken);assert.equal(empty.data.total,0);
+  const result=await api('/'+module+'/records',managerToken,'POST',{external_key:key,name:'Phase 2 acceptance',...fields,assigned_to:emp.data.id});assert.equal(result.status,201,module);
+  const route='/'+module+'/records/'+result.data.id;
+  const mine=await api('/'+module+'/records?assignment=mine&q='+key,employeeToken);assert.equal(mine.data.total,1,module);
+  const version=mine.data.records[0].version;
+  assert.equal((await api(route,employeeToken,'PATCH',{version,status:illegal})).status,400,module);
+  const updated=await api(route,employeeToken,'PATCH',{version,status:next,field_note:'Mobile acceptance note'});assert.equal(updated.status,200,module);
+  const reviewed=await api(route,managerToken);assert.equal(reviewed.data.status,next);assert.equal(reviewed.data.payload.field_note,'Mobile acceptance note');assert.ok(reviewed.data.history.some(e=>e.action==='assigned'));assert.ok(reviewed.data.history.some(e=>e.action==='field note updated'));
+  assert.equal((await api(route,managerToken,'PATCH',{version,name:'Stale edit'})).status,409);
+  const other=module==='operations'?'logistics':'operations';assert.equal((await api('/'+other+'/records',managerToken)).status,403);assert.equal((await api('/'+other+'/records',employeeToken)).status,403);
+  const unassigned=await api(route+'/assign',managerToken,'PATCH',{version:updated.data.version,userId:null});assert.equal(unassigned.status,200);
+  assert.equal((await api(route,employeeToken,'PATCH',{version:updated.data.version,field_note:'Unauthorized'})).status,403);
+  const archived=await api(route+'/archive',managerToken,'POST',{version:unassigned.data.version,reason:'Acceptance complete'});assert.equal(archived.status,200);
+  assert.equal((await api('/'+module+'/records?q='+key,managerToken)).data.total,0);
+  assert.equal((await api(route+'/restore',managerToken,'POST',{version:archived.data.version})).status,200);
+ }
+ // Long lists: page boundaries and status/search filters use the server.
+ for(let n=0;n<21;n++)assert.equal((await api('/support/records',admin,'POST',{external_key:'PAGE-'+n,name:'Pagination fixture',channel:'Email',description:'Test'})).status,201);
+ const page1=await api('/support/records?q=PAGE-&status=Open&page=1',admin),page2=await api('/support/records?q=PAGE-&status=Open&page=2',admin);
+ assert.equal(page1.data.total,21);assert.equal(page1.data.records.length,20);assert.equal(page2.data.records.length,1);assert.ok(!page1.data.records.some(r=>r.id===page2.data.records[0].id));
  const created=await api('/users',admin,'POST',{name:'New Operations Employee',email:'new-ops@example.test',password:'TemporaryPass2026!',role:'employee',module:'operations'});
  assert.equal(created.status,201);assert.equal(created.data.must_change_password,true);
  const first=await api('/login',null,'POST',{email:'new-ops@example.test',password:'TemporaryPass2026!',field:'operations'});

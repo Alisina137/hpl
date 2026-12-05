@@ -121,17 +121,28 @@ app.get('/api/:module/records',async(req,res)=>{
 app.get('/api/:module/records/:id',async(req,res)=>{
  const row=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
  if(!row||(row.archived_at&&req.user.role==='employee'))return fail(res,404,'Record not found');
- res.json(recordView(row,req.params.module,req.user.role));
+ const history=await db.prepare('SELECT audit.id,audit.action,audit.created_at,users.name AS actor FROM audit JOIN users ON users.id=audit.actor_id WHERE audit.module=? AND audit.record_id=? ORDER BY audit.id DESC LIMIT 100').all(req.params.module,row.id);
+ res.json({...recordView(row,req.params.module,req.user.role),history});
 });
 app.post('/api/:module/records',async(req,res)=>{
  const module=req.params.module;let row;
  if(req.user.role==='employee')return fail(res,403,'Only managers or admins can create records');
  try{row=validateRow(module,req.body||{})}catch(e){return fail(res,400,e.message)}
  if(await serialExists(module,row.payload))return fail(res,409,'Inventory serial number already exists');
+ let assigned=null;
+ const value=req.body?.assigned_to;
+ if(value!==undefined&&value!==null&&value!==''){
+  const employee=await db.prepare("SELECT id FROM users WHERE id=? AND module=? AND active=1 AND role='employee'").get(value,module);
+  if(!employee)return fail(res,404,'Active employee not found in this workspace');assigned=employee.id;
+ }
  try{
-  const result=await db.prepare('INSERT INTO records(module,external_key,name,payload,status,assigned_to) VALUES(?,?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status,null);
-  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,result.lastInsertRowid,req.user.id,'created');
-  res.status(201).json({id:Number(result.lastInsertRowid)});
+  const id=await db.transaction(async()=>{
+   const result=await db.prepare('INSERT INTO records(module,external_key,name,payload,status,assigned_to) VALUES(?,?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status,assigned);
+   await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,result.lastInsertRowid,req.user.id,'created');
+   if(assigned!=null)await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,result.lastInsertRowid,req.user.id,'assigned');
+   return Number(result.lastInsertRowid);
+  });
+  res.status(201).json({id,version:1});
  }catch(e){if(duplicate(e))return fail(res,409,conflictMessage(e));throw e}
 });
 function checkVersion(req,res,current){
@@ -142,6 +153,7 @@ function checkVersion(req,res,current){
 async function stale(req,res){
  const row=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
  if(!row||(row.archived_at&&req.user.role==='employee'))return fail(res,404,'Record not found');
+ if(req.user.role==='employee'&&String(row.assigned_to)!==String(req.user.id))return fail(res,403,'Assignment changed; return to My work');
  return res.status(409).json({error:'Record changed since you opened it. Review the latest record before saving.',code:'VERSION_CONFLICT',latest:recordView(row,req.params.module,req.user.role)});
 }
 app.patch('/api/:module/records/:id',async(req,res)=>{
@@ -151,9 +163,12 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
  if(current.archived_at)return fail(res,409,'Restore this record before editing');
  if(!checkVersion(req,res,current))return;
  if(req.user.role==='employee'){
-  if(!req.body||Object.keys(req.body).some(key=>!['status','version'].includes(key))||!Object.hasOwn(req.body,'status'))return fail(res,403,'Employees may update status only');
-  if(!statusChoices(module,current.status,req.user.role).includes(req.body.status))return fail(res,400,'Choose the next status in the workflow');
+  if(!req.body||Object.keys(req.body).some(key=>!['status','version','field_note'].includes(key))||(!Object.hasOwn(req.body,'status')&&!Object.hasOwn(req.body,'field_note')))return fail(res,403,'Employees may update status and field note only');
+  const requested=req.body.status??current.status;
+  if(requested!==current.status&&!statusChoices(module,current.status,req.user.role).includes(requested))return fail(res,400,'Choose the next status in the workflow');
+  if(requested===current.status&&(!Object.hasOwn(req.body,'field_note')||req.body.field_note===JSON.parse(current.payload).field_note))return fail(res,400,'Choose a new status or change the field note');
  }
+ if(Object.hasOwn(req.body||{},'field_note')&&(typeof req.body.field_note!=='string'||req.body.field_note.length>1000))return fail(res,400,'Field note must contain at most 1000 characters');
  const nextStatus=req.body?.status??current.status;
  const reason=String(req.body?.reason||'').trim().slice(0,500);
  if(nextStatus!==current.status&&!statusChoices(module,current.status,req.user.role).includes(nextStatus))return fail(res,400,'Invalid status transition');
@@ -174,6 +189,7 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
   const result=await db.prepare('UPDATE records SET name=?,payload=?,status=?,assigned_to=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL'+(req.user.role==='employee'?' AND assigned_to=?':'')).run(row.name,JSON.stringify(row.payload),row.status,assigned,current.id,module,req.body.version,...(req.user.role==='employee'?[req.user.id]:[]));
   if(!result.changes)return false;
   await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus+(reason?' — '+reason:''));
+  if((JSON.parse(current.payload).field_note||'')!==(row.payload.field_note||''))await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,'field note updated');
   if(String(assigned)!==String(current.assigned_to))await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,assigned==null?'unassigned':'assigned');
   return true;
  });
@@ -205,11 +221,14 @@ app.post('/api/:module/records/:id/:action',async(req,res,next)=>{
  if(!current)return fail(res,404,'Record not found');
  if(!checkVersion(req,res,current))return;
  const archiving=action==='archive';
+ const reason=typeof req.body.reason==='string'?req.body.reason.trim():'';
+ if(archiving&&(!reason||reason.length>500))return fail(res,400,'Archive reason is required (1–500 characters)');
+ if(!archiving&&await serialExists(module,JSON.parse(current.payload),current.id))return fail(res,409,'Inventory serial number already exists');
  if(Boolean(current.archived_at)===archiving)return fail(res,409,archiving?'Record is already archived':'Record is already active');
  const changed=await db.transaction(async()=>{
   const result=await db.prepare('UPDATE records SET archived_at='+(archiving?'CURRENT_TIMESTAMP':'NULL')+',version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=?').run(id,module,req.body.version);
   if(!result.changes)return false;
-  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,id,req.user.id,archiving?'archived':'restored');return true;
+  await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,id,req.user.id,archiving?'archived — '+reason:'restored');return true;
  });
  if(!changed)return stale(req,res);res.json({ok:true,version:Number(current.version)+1});
 });

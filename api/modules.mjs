@@ -1,7 +1,7 @@
 export const modules = {
  operations:{label:'Field Operations',icon:'◈',fields:[['name','Site / task'],['location','Location'],['contact','Contact'],['priority','Priority'],['description','Task description'],['planned_date','Planned date'],['field_note','Field note']],statuses:['Open','Assigned','In progress','Completed']},
  logistics:{label:'Logistics',icon:'↗',fields:[['name','Shipment'],['origin','Origin'],['destination','Destination'],['driver','Driver'],['tracking_reference','Tracking reference'],['expected_date','Expected date'],['field_note','Field note']],statuses:['Pending','In transit','Delivered','Exception']},
- recruitment:{label:'Recruitment',icon:'◇',fields:[['name','Candidate'],['position','Position'],['contact','Contact'],['source','Source'],['interview_date','Interview date'],['note','Note']],statuses:['New','Screening','Interview','Hired','Rejected']},
+ recruitment:{label:'Recruitment',icon:'◇',fields:[['name','Candidate'],['position','Position'],['contact','Contact'],['source','Source'],['interview_date','Interview date'],['note','Note'],['field_note','Field note']],statuses:['New','Screening','Interview','Hired','Rejected']},
  inventory:{label:'Inventory',icon:'▣',fields:[['name','Asset'],['serial','Serial number'],['location','Location'],['holder','Holder'],['category','Category'],['acquisition_date','Acquisition date'],['field_note','Field note']],statuses:['Available','Assigned','Maintenance','Retired']},
  support:{label:'Customer Support',icon:'◎',fields:[['name','Case / customer'],['contact','Contact'],['channel','Channel'],['description','Description'],['priority','Priority'],['field_note','Field note']],statuses:['Open','Investigating','Resolved','Closed']}
 };

@@ -7,3 +7,5 @@
 @media(max-width:950px){.overview-grid{grid-template-columns:1fr}.workspace-insight{grid-template-columns:1fr}.assignment-card{border-inline-start:0;border-top:1px solid #edf1ef;padding:15px 0 0}}@media(max-width:760px){.top{position:static}.sidebar{overflow:visible}.detail-grid{grid-template-columns:1fr}.filters select{max-width:100%}}
 
 .conflict-review{background:#fff7ed;border:1px solid #f1d8bc;border-radius:9px;padding:13px;margin:12px 0;color:#8b4e1f;font-size:13px}.conflict-review p{line-height:1.5}.modalactions .secondary{margin-top:0}
+
+.detail-tabs{margin:0 0 16px}.record-history article{border-bottom:1px solid #e7eded;padding:12px 0}.record-history article strong,.record-history article small{display:block;overflow-wrap:anywhere}.record-history article small{color:#71858a;margin-top:5px;font-size:12px}.modal>label textarea{display:block;width:100%;margin:8px 0 16px;resize:vertical}
