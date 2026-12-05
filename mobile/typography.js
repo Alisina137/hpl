@@ -43,7 +43,7 @@ export function Text({style,children,...props}){
  const {lang,ready}=useContext(FontContext),inherited=useContext(WeightContext),flat=StyleSheet.flatten(style)||{},weight=weightOf(flat.fontWeight,inherited);
  return <WeightContext.Provider value={weight}><NativeText {...props} style={[style,typography(ready,lang,plainText(children),weight,flat)]}>{children}</NativeText></WeightContext.Provider>
 }
-export function TextInput({style,value,placeholder,keyboardType,secureTextEntry,...props}){
- const {lang,ready}=useContext(FontContext),flat=StyleSheet.flatten(style)||{},weight=weightOf(flat.fontWeight),latin=secureTextEntry||['email-address','url','numeric','number-pad','decimal-pad','phone-pad'].includes(keyboardType),content=String(value||placeholder||''),effective=latin?'en':lang;
+export function TextInput({style,value,placeholder,keyboardType,secureTextEntry,passwordField,...props}){
+ const {lang,ready}=useContext(FontContext),flat=StyleSheet.flatten(style)||{},weight=weightOf(flat.fontWeight),latin=passwordField||secureTextEntry||['email-address','url','numeric','number-pad','decimal-pad','phone-pad'].includes(keyboardType),content=String(value||placeholder||''),effective=latin?'en':lang;
  return <NativeInput {...props} keyboardType={keyboardType} secureTextEntry={secureTextEntry} value={value} placeholder={placeholder} style={[style,typography(ready,effective,latin?'':content,weight,flat),latin?{textAlign:'left'}:null]}/>
 }
