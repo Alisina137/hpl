@@ -35,6 +35,15 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api(`/operations/records/${opsRecord.id}`,opsEmployee,'PATCH',{status:'Assigned'})).status,200);
  assert.equal((await api('/users/'+user.id,admin,'PATCH',{active:false})).status,200);
  assert.equal((await api('/logistics/records',logistics)).status,401);
+ const missing=await api('/logistics/records',admin,'POST',{external_key:'P2-MISSING',name:'Incomplete'});assert.equal(missing.status,400);
+ const asset={external_key:'P2-A1',name:'Test asset',serial:' P2-SERIAL ',location:'Kabul'};
+ const assetCreated=await api('/inventory/records',admin,'POST',asset);assert.equal(assetCreated.status,201);
+ assert.equal((await api('/inventory/records',admin,'POST',{...asset,external_key:'P2-A2',serial:'p2-serial'})).status,409);
+ assert.equal((await api('/inventory/records',admin,'POST',{...asset,serial:'P2-OTHER'})).status,409);
+ const second=await api('/inventory/records',admin,'POST',{...asset,external_key:'P2-A3',serial:'P2-SECOND'});assert.equal(second.status,201);
+ assert.equal((await api(`/inventory/records/${second.data.id}`,admin,'PATCH',{serial:'p2-serial'})).status,409);
+ assert.equal((await api(`/inventory/records/${second.data.id}`,admin,'PATCH',{external_key:'CHANGED'})).status,400);
+ assert.equal((await api('/inventory/import',admin,'POST',{csv:'external_key,name,serial,location\nP2-A4,Imported,p2-serial,Kabul\nP2-A5,New,P2-THIRD,Kabul'})).data.rejected,1);
  const created=await api('/users',admin,'POST',{name:'New Operations Employee',email:'new-ops@example.test',password:'TemporaryPass2026!',role:'employee',module:'operations'});
  assert.equal(created.status,201);assert.equal(created.data.must_change_password,true);
  const first=await api('/login',null,'POST',{email:'new-ops@example.test',password:'TemporaryPass2026!',field:'operations'});

@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY, module TEXT NOT NULL,
 CREATE INDEX IF NOT EXISTS records_lookup ON records(module,status,name);
 CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY, module TEXT NOT NULL, actor_id INTEGER NOT NULL REFERENCES users(id), inserted INTEGER NOT NULL, updated INTEGER NOT NULL, rejected INTEGER NOT NULL, errors TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, module TEXT NOT NULL, record_id INTEGER, actor_id INTEGER NOT NULL REFERENCES users(id), action TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
+// Preserve legacy records; if duplicate serials exist, fail clearly rather than deleting data.
+db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS inventory_serial_unique ON records (lower(trim(json_extract(payload,'$.serial')))) WHERE module='inventory' AND NULLIF(trim(json_extract(payload,'$.serial')),'') IS NOT NULL;`);
 const columns=db.prepare("PRAGMA table_info(users)").all().map(column=>column.name);
 if(!columns.includes('must_change_password'))db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0');
 if(!columns.includes('locale'))db.exec("ALTER TABLE users ADD COLUMN locale TEXT NOT NULL DEFAULT 'en'");

@@ -2,12 +2,21 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {db} from './db.mjs';
-import {modules,keys,statusChoices,requiresReason} from './modules.mjs';
+import {modules,keys,statusChoices,requiresReason,normalizeSerial} from './modules.mjs';
 import {parseCSV,validateRow} from './importer.mjs';
 const app=express();app.disable('x-powered-by');app.use(express.json({limit:'1mb'}));
 const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en'});
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const fail=(res,code,message)=>res.status(code).json({error:message});
+const duplicate=e=>e.code==='23505'||e.code?.startsWith('SQLITE_CONSTRAINT')||e.errcode===2067||e.errcode===1555;
+const conflictMessage=e=>String(e.constraint||e.message).includes('inventory_serial_unique')?'Inventory serial number already exists':'Record key or inventory serial already exists';
+async function serialExists(module,payload,excludeId){
+ const serial=normalizeSerial(payload.serial);
+ if(module!=='inventory'||!serial)return false;
+ // Portable preflight; the real database unique index enforces concurrent writes.
+ const rows=await db.prepare("SELECT id,payload FROM records WHERE module='inventory'").all();
+ return rows.some(r=>String(r.id)!==String(excludeId)&&normalizeSerial(JSON.parse(r.payload).serial)===serial);
+}
 app.post('/api/login',async(req,res)=>{
  const {email,password,field}=req.body||{};
  const user=await db.prepare('SELECT * FROM users WHERE email=? COLLATE NOCASE').get(String(email||'').trim());
@@ -89,13 +98,14 @@ app.get('/api/:module/records',async(req,res)=>{
 });
 app.post('/api/:module/records',async(req,res)=>{
  const module=req.params.module;let row;
- try{row=validateRow(module,req.body||{})}catch(e){return fail(res,400,e.message)}
  if(req.user.role==='employee')return fail(res,403,'Only managers or admins can create records');
+ try{row=validateRow(module,req.body||{})}catch(e){return fail(res,400,e.message)}
+ if(await serialExists(module,row.payload))return fail(res,409,'Inventory serial number already exists');
  try{
   const result=await db.prepare('INSERT INTO records(module,external_key,name,payload,status,assigned_to) VALUES(?,?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status,null);
   await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,result.lastInsertRowid,req.user.id,'created');
   res.status(201).json({id:Number(result.lastInsertRowid)});
- }catch(e){if((e.code?.startsWith('SQLITE_CONSTRAINT')||e.code==='23505'))return fail(res,409,'Record key already exists');throw e}
+ }catch(e){if(duplicate(e))return fail(res,409,conflictMessage(e));throw e}
 });
 app.patch('/api/:module/records/:id',async(req,res)=>{
  const module=req.params.module, current=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,module);
@@ -109,13 +119,16 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
  const reason=String(req.body?.reason||'').trim().slice(0,500);
  if(nextStatus!==current.status&&!statusChoices(module,current.status,req.user.role).includes(nextStatus))return fail(res,400,'Invalid status transition');
  if(nextStatus!==current.status&&requiresReason(module,current.status,nextStatus)&&!reason)return fail(res,400,'A reason is required to move a record back or recover it');
- let row;try{row=validateRow(module,{...JSON.parse(current.payload),...req.body,external_key:current.external_key,name:req.body?.name??current.name,status:req.body?.status??current.status})}catch(e){return fail(res,400,e.message)}
- const changed=await db.transaction(async()=>{
+ if(req.body?.external_key!==undefined&&req.body.external_key!==current.external_key)return fail(res,400,'External ID cannot be changed');
+ let row;try{row=validateRow(module,{...JSON.parse(current.payload),...req.body,external_key:current.external_key,name:req.body?.name??current.name,status:req.body?.status??current.status},{legacyStatusOnly:req.user.role==='employee'})}catch(e){return fail(res,400,e.message)}
+ if(await serialExists(module,row.payload,current.id))return fail(res,409,'Inventory serial number already exists');
+ let changed;try{changed=await db.transaction(async()=>{
   const result=await db.prepare('UPDATE records SET name=?,payload=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND status=?'+(req.user.role==='employee'?' AND assigned_to=?':'')).run(row.name,JSON.stringify(row.payload),row.status,current.id,module,current.status,...(req.user.role==='employee'?[req.user.id]:[]));
   if(!result.changes)return false;
   await db.prepare('INSERT INTO audit(module,record_id,actor_id,action) VALUES(?,?,?,?)').run(module,current.id,req.user.id,nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus+(reason?' — '+reason:''));
   return true;
  });
+ }catch(e){if(duplicate(e))return fail(res,409,conflictMessage(e));throw e}
  if(!changed)return fail(res,409,'Record changed; refresh before updating');
  res.json({ok:true});
 });
@@ -132,15 +145,17 @@ app.post('/api/:module/import',async(req,res)=>{
  const module=req.params.module;let rows;
  try{if(typeof req.body?.csv!=='string'||req.body.csv.length>500000)return fail(res,400,'CSV required (max 500 KB)');rows=parseCSV(req.body.csv);if(rows.length>1000)return fail(res,400,'Maximum 1000 rows per import')}catch(e){return fail(res,400,e.message)}
  let inserted=0,updated=0,rejected=0;const errors=[];
- await db.transaction(async()=>{
+ try{await db.transaction(async()=>{
   for(let i=0;i<rows.length;i++){
    let row;try{row=validateRow(module,rows[i])}catch(e){rejected++;errors.push({line:i+2,message:e.message});continue}
    const previous=await db.prepare('SELECT id FROM records WHERE module=? AND external_key=?').get(module,row.external_key);
+   if(await serialExists(module,row.payload,previous?.id)){rejected++;errors.push({line:i+2,message:'Inventory serial number already exists'});continue}
    if(previous){await db.prepare('UPDATE records SET name=?,payload=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(row.name,JSON.stringify(row.payload),row.status,previous.id);updated++}
    else{await db.prepare('INSERT INTO records(module,external_key,name,payload,status) VALUES(?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status);inserted++}
   }
   await db.prepare('INSERT INTO imports(module,actor_id,inserted,updated,rejected,errors) VALUES(?,?,?,?,?,?)').run(module,req.user.id,inserted,updated,rejected,JSON.stringify(errors));
  });
+ }catch(e){if(duplicate(e))return fail(res,409,'A conflicting record was saved during import; retry with current data');throw e}
  res.json({inserted,updated,rejected,errors});
 });
 app.get('/api/:module/export',async(req,res)=>{

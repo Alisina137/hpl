@@ -1,4 +1,4 @@
-import {modules} from './modules.mjs';
+import {modules,requiredFields,fieldOptions,dateFields} from './modules.mjs';
 export function parseCSV(text){
  const rows=[];let row=[],cell='',quoted=false;
  for(let i=0;i<text.length;i++){
@@ -16,11 +16,28 @@ export function parseCSV(text){
   return Object.fromEntries(headers.map((h,n)=>[h,r[n].trim()]));
  });
 }
-export function validateRow(module,row){
+export function validateRow(module,row,{legacyStatusOnly=false}={}){
  const spec=modules[module];if(!spec)throw new Error('Unknown workspace');
- const external_key=String(row.external_key||'').trim();const name=String(row.name||'').trim();
+ if(typeof row.external_key!=='string'||typeof row.name!=='string')throw new Error('External ID and name must be text');
+ const external_key=row.external_key.trim();const name=row.name.trim();
  if(!external_key||external_key.length>80||!name||name.length>160)throw new Error('external_key and name are required (max 80/160 characters)');
  const status=row.status||spec.statuses[0];if(!spec.statuses.includes(status))throw new Error('Invalid status');
- const payload={};for(const [key] of spec.fields)if(key!=='name')payload[key]=String(row[key]||'').slice(0,500);
+ const payload={};
+ for(const [key,label] of spec.fields){
+  if(key==='name')continue;
+  const raw=row[key]??'';
+  if(typeof raw!=='string')throw new Error(label+' must be text');
+  const value=raw.trim(),max=['description','field_note','note'].includes(key)?1000:500;
+  if(value.length>max)throw new Error(label+' must contain at most '+max+' characters');
+  if(!legacyStatusOnly){
+   if(requiredFields[module].includes(key)&&!value)throw new Error(label+' is required');
+   if(value&&fieldOptions[key]&&!fieldOptions[key].includes(value))throw new Error('Invalid '+label.toLowerCase());
+   if(value&&dateFields.includes(key)){
+    const date=new Date(value+'T00:00:00Z');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==value)throw new Error(label+' must be a valid date (YYYY-MM-DD)');
+   }
+  }
+  payload[key]=value;
+ }
  return {external_key,name,status,payload};
 }

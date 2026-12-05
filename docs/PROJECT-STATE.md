@@ -14,3 +14,8 @@
 - Review deployment reported working by owner: Neon hpl-review, Render hpl-review, Netlify ali137-hpl-review, Android EAS preview. Full P1 acceptance not independently verified.
 - Introduce domain transition rules and manager-only terminal/recovery decisions; manager recovery requires a reason recorded in audit. Expose allowed choices in both clients. Active same-department employees only for assignment. Extend domain fields and remove login demo prefill/display.
 - No database migration needed for these additive JSON fields. Phase 2 remains open: mandatory typed validation, inventory serial uniqueness, archive/restore, durable record versions, import interaction, pagination/mobile detail UX, full A02/A03 tests and hosted manual checks. Existing Phase 1 checks remain tracked. CI and deployed behavior must be verified after delivery.
+
+## Phase 2B — Domain forms and data integrity
+- Domain-required fields, date/choice/length checks, reusable field metadata, visible form errors, department-specific form names and multiline controls. Legacy employee status-only updates remain possible; managers must complete missing required fields before editing. Existing payloads preserved.
+- Inventory serial uniqueness is case-insensitive and trimmed; API preflight plus SQLite/PostgreSQL unique indexes prevent duplicates (including imports); migration 002 is additive and refuses existing duplicate data. In-memory PostgreSQL compatibility tests use preflight rather than the real expression index.
+- Full typed relational detail tables, archive/restore, durable versions, detailed dashboard/mobile navigation, and hosted acceptance remain open. No full Phase 2 closure yet.

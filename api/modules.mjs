@@ -1,5 +1,5 @@
 export const modules = {
- operations:{label:'Field Operations',icon:'◈',fields:[['name','Site / task'],['location','Location'],['contact','Contact'],['priority','Priority']],statuses:['Open','Assigned','In progress','Completed']},
+ operations:{label:'Field Operations',icon:'◈',fields:[['name','Site / task'],['location','Location'],['contact','Contact'],['priority','Priority'],['description','Task description'],['planned_date','Planned date'],['field_note','Field note']],statuses:['Open','Assigned','In progress','Completed']},
  logistics:{label:'Logistics',icon:'↗',fields:[['name','Shipment'],['origin','Origin'],['destination','Destination'],['driver','Driver'],['tracking_reference','Tracking reference'],['expected_date','Expected date'],['field_note','Field note']],statuses:['Pending','In transit','Delivered','Exception']},
  recruitment:{label:'Recruitment',icon:'◇',fields:[['name','Candidate'],['position','Position'],['contact','Contact'],['source','Source'],['interview_date','Interview date'],['note','Note']],statuses:['New','Screening','Interview','Hired','Rejected']},
  inventory:{label:'Inventory',icon:'▣',fields:[['name','Asset'],['serial','Serial number'],['location','Location'],['holder','Holder'],['category','Category'],['acquisition_date','Acquisition date'],['field_note','Field note']],statuses:['Available','Assigned','Maintenance','Retired']},
@@ -30,3 +30,16 @@ export function statusChoices(module,status,role){
 export function requiresReason(module,from,to){
  return (recovery[module]?.[from]||[]).includes(to)&&!(forward[module]?.[from]||[]).includes(to);
 }
+
+export const requiredFields={
+ operations:['location','description'],
+ logistics:['origin','destination'],
+ recruitment:['position','contact'],
+ inventory:['serial','location'],
+ support:['channel','description']
+};
+export const fieldOptions={priority:['Low','Normal','High'],channel:['Email','Phone','In person','Web','Chat','Other']};
+export const nameLabels={operations:'Task title',logistics:'Shipment name',recruitment:'Candidate name',inventory:'Asset name',support:'Case subject'};
+export const multilineFields=['description','field_note','note'];
+export const dateFields=['planned_date','expected_date','interview_date','acquisition_date'];
+export const normalizeSerial=value=>String(value??'').trim().toLowerCase();
