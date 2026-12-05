@@ -90,11 +90,57 @@ app.post('/api/change-password',async(req,res)=>{
 });
 app.patch('/api/me/locale',async(req,res)=>{
  if(!['en','fa','ps'].includes(req.body?.locale))return fail(res,400,'Unsupported language');
- await db.prepare('UPDATE users SET locale=? WHERE id=?').run(req.body.locale,req.user.id);
- res.json({user:publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id))});
+ try{
+ const user=await db.transaction(async()=>{
+  await lockAccounts();
+  const fresh=await db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1').get(hash(req.token),Date.now());
+  if(!fresh)throw accountError(401,'Session changed. Sign in again.');
+  if(fresh.locale!==req.body.locale){
+   await db.prepare('UPDATE users SET locale=? WHERE id=?').run(req.body.locale,fresh.id);
+   await accountAudit(fresh,fresh,'language changed',{before:fresh.locale,after:req.body.locale});
+  }
+  return publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(fresh.id));
+ });res.json({user});
+ }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 });
 app.use('/api',(req,res,next)=>req.user.must_change_password?fail(res,403,'Change your temporary password to continue'):next());
 app.get('/api/modules',(req,res)=>res.json(Object.fromEntries(Object.entries(modules).filter(([k])=>req.user.role==='admin'||req.user.module===k))));
+app.get('/api/me/security',async(req,res)=>{
+ const sessions=await db.prepare('SELECT count(*) count FROM sessions WHERE user_id=? AND expires_at>? AND token_hash<>?').get(req.user.id,Date.now(),hash(req.token));
+ const current=await db.prepare('SELECT expires_at FROM sessions WHERE token_hash=?').get(hash(req.token));
+ res.set('Cache-Control','no-store').json({otherSessions:Number(sessions.count),sessionExpiresAt:current?new Date(Number(current.expires_at)).toISOString():null,lastLoginAt:req.user.last_login_at??null});
+});
+app.post('/api/me/security/revoke-others',async(req,res)=>{
+ try{const revoked=await db.transaction(async()=>{
+  await lockAccounts();await verifySession(req);
+  const result=await db.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').run(req.user.id,hash(req.token));
+  await accountAudit(req.user,req.user,'other sessions revoked',{count:result.changes});
+  return result.changes;
+ });res.json({revoked});}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
+});
+app.get('/api/users/directory',async(req,res)=>{
+ if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ const admin=req.user.role==='admin',requested=String(req.query.module|| (admin?'all':req.user.module)),state=String(req.query.status||'all'),role=String(req.query.role||'all'),q=String(req.query.q||'').trim().slice(0,100);
+ if(!admin&&requested!==req.user.module)return fail(res,403,'Workspace access denied');
+ if(!['all','accounts',...keys].includes(requested)||!['all','active','inactive','pending'].includes(state)||!['all','admin','manager','employee'].includes(role))return fail(res,400,'Invalid directory filter');
+ const args=[],clauses=['1=1'];
+ if(requested==='accounts')clauses.push("role='admin'");
+ else if(requested!=='all'){clauses.push('module=?');args.push(requested)}
+ if(state==='active')clauses.push('active=1');
+ if(state==='inactive')clauses.push('active=0');
+ if(state==='pending')clauses.push('active=1 AND must_change_password=1');
+ if(role!=='all'){clauses.push('role=?');args.push(role)}
+ if(q){const pattern='%'+q.toLowerCase().replace(/[\\%_]/g,'\\app.get('/api/users',async(req,res)=>{')+'%';clauses.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(email) LIKE ? ESCAPE '\\')");args.push(pattern,pattern)}
+ const where=clauses.join(' AND '),size=20,total=Number((await db.prepare('SELECT count(*) count FROM users WHERE '+where).get(...args)).count);
+ const page=Math.min(Math.max(1,Math.ceil(total/size)),Math.max(1,Number.parseInt(req.query.page,10)||1));
+ const rows=await db.prepare('SELECT * FROM users WHERE '+where+' ORDER BY LOWER(name),id LIMIT 20 OFFSET ?').all(...args,(page-1)*size);
+ let activity=new Map();
+ if(rows.length){
+  const scoped=requested!=='all',ids=rows.map(u=>u.id),events=await db.prepare('SELECT actor_id,MAX(created_at) AS last_activity_at FROM audit WHERE actor_id IN ('+ids.map(()=>'?').join(',')+')'+(scoped?' AND module=?':'')+' GROUP BY actor_id').all(...ids,...(scoped?[requested]:[]));
+  activity=new Map(events.map(e=>[String(e.actor_id),e.last_activity_at]));
+ }
+ res.set('Cache-Control','no-store').json({members:rows.map(u=>({...publicUser(u),last_activity_at:activity.get(String(u.id))??null})),total,page,pageSize:size});
+});
 app.get('/api/users',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
  const users=req.user.role==='admin'?await db.prepare('SELECT * FROM users ORDER BY id').all():await db.prepare('SELECT * FROM users WHERE module=? ORDER BY id').all(req.user.module);

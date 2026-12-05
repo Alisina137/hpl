@@ -114,6 +114,7 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
   const reviewed=await api(route,managerToken);assert.equal(reviewed.data.status,next);assert.equal(reviewed.data.payload.field_note,'Mobile acceptance note');assert.ok(reviewed.data.history.some(e=>e.action==='assigned'));assert.ok(reviewed.data.history.some(e=>e.action==='field note updated'));
   assert.equal((await api(route,managerToken,'PATCH',{version,name:'Stale edit'})).status,409);
   const other=module==='operations'?'logistics':'operations';assert.equal((await api('/'+other+'/records',managerToken)).status,403);assert.equal((await api('/'+other+'/records',employeeToken)).status,403);
+  const scopedDirectory=await api('/users/directory?module='+module,managerToken);assert.equal(scopedDirectory.status,200);assert.ok(scopedDirectory.data.members.every(u=>u.module===module));assert.equal((await api('/users/directory?module='+other,managerToken)).status,403);assert.equal((await api('/users/directory?module=all',managerToken)).status,403);
   assert.equal((await api('/users/'+emp.data.id+'/impact',managerToken)).status,403);
   assert.equal((await api('/users',managerToken,'POST',{name:'Forbidden',email:'forbidden-'+module+'@example.test',password:temp,role:'manager',module})).status,403);
   assert.equal((await api('/users',managerToken,'POST',{name:'Forbidden',email:'other-'+module+'@example.test',password:temp,role:'employee',module:other})).status,403);
@@ -165,6 +166,16 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal(changed.status,200);assert.equal(changed.data.user.must_change_password,false);
  assert.equal((await api('/operations/records',provisional)).status,200);
  assert.equal((await api('/login',null,'POST',{email:'new-ops@example.test',password:'TemporaryPass2026!'})).status,401);
+ const sessionTwo=await api('/login',null,'POST',{email:'new-ops@example.test',password:'MyNewPassword2026!',field:'operations'});assert.equal(sessionTwo.status,200);
+ const security=await api('/me/security',provisional);assert.equal(security.status,200);assert.equal(security.data.otherSessions,1);assert.ok(security.data.sessionExpiresAt);
+ const revoke=await api('/me/security/revoke-others',provisional,'POST');assert.equal(revoke.status,200);assert.equal(revoke.data.revoked,1);assert.equal((await api('/me',sessionTwo.data.token)).status,401);assert.equal((await api('/me',provisional)).status,200);
+ const sessionThree=await api('/login',null,'POST',{email:'new-ops@example.test',password:'MyNewPassword2026!',field:'operations'});assert.equal(sessionThree.status,200);
+ const personalChange=await api('/change-password',provisional,'POST',{currentPassword:'MyNewPassword2026!',newPassword:'MyPersonalPassword2026!'});assert.equal(personalChange.status,200);assert.equal((await api('/me',sessionThree.data.token)).status,401);
+ assert.equal((await api('/me/locale',provisional,'PATCH',{locale:'ps'})).data.user.locale,'ps');assert.equal((await api('/me',provisional)).data.user.locale,'ps');
+ const directory=await api('/users/directory?module=operations&q=new-ops&role=employee&status=active',admin);assert.equal(directory.status,200);assert.equal(directory.data.total,1);assert.equal(String(directory.data.members[0].id),String(created.data.id));assert.ok(directory.data.members[0].last_activity_at);assert.equal(directory.data.members[0].password_hash,undefined);
+ assert.equal((await api('/users/directory?module=operations',provisional)).status,403);
+ assert.equal((await api('/users/directory?module=not-real',admin)).status,400);
+ assert.equal((await api('/users/directory?module=accounts',admin)).data.members.every(u=>u.role==='admin'),true);
  const account=await api('/users/'+created.data.id+'/impact',admin);assert.ok(account.data.user.last_login_at);
  assert.equal((await api('/users/'+created.data.id,admin,'PATCH',{active:false,account_version:null})).status,428);
  assert.equal((await api('/users/'+created.data.id,admin,'PATCH',{active:false,password:'short',account_version:account.data.user.account_version})).status,400);
