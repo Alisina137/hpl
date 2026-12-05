@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {tabsFor,startTab,canNavigate,isRecordRoute,backDestination} from '../mobile/src/navigation/routes.js';
 import {normalizeEndpoint,defaultServer,REVIEW_API} from '../mobile/src/features/auth/connection.js';
 import {tr} from '../mobile/localization.js';
+import {bottomNavLayout} from '../mobile/src/navigation/layout.js';
+import {ANDROID_NAV_CLEARANCE} from '../mobile/src/theme/system-bars.js';
 import {inflateSync} from 'node:zlib';
 import {navIconAssets} from '../mobile/src/navigation/nav-icon-assets.js';
 test('role tab destinations and back behavior are explicit',()=>{
@@ -33,4 +35,13 @@ test('all role navigation icons are unique valid bundled 3x transparent PNG mask
   assert.equal(alpha[0],0);assert.equal(alpha[15],255);const pixels=inflateSync(Buffer.concat(data));assert.equal(pixels.length,72*37);assert.ok(pixels.some(v=>v!==0));
  }
  assert.equal(tabsFor('admin')[0].icon,'overview');
+});
+
+test('compact navigation retains accessible touch height and system bar protection',()=>{
+ const n=bottomNavLayout;
+ assert.ok(n.itemMinHeight>=48);
+ assert.ok(n.indicatorHeight+n.itemGap+n.labelLineHeight<=n.itemMinHeight);
+ assert.ok(n.iconSize<=n.indicatorHeight&&n.labelSize>=11);
+ assert.equal(n.itemMinHeight+2*n.verticalPadding,56);
+ assert.equal(ANDROID_NAV_CLEARANCE,56);
 });
