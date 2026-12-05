@@ -49,6 +49,24 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   const second=await get('/operations/mobile-records?q=UniqueLocation&fieldValue=High&sort=name&page=2',boss);
   assert.equal(second.total,25);assert.deepEqual(second.records.map(r=>r.name),['Search 20','Search 21','Search 22','Search 23','Search 24']);
   assert.equal((await get('/operations/mobile-records?q=UniqueLocation&fieldValue=Low',boss)).total,0);
+  const send=async(path,token,method,body,status=200)=>{const r=await fetch(base+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(r.status,status,path);return r.json()};
+  const fixture={external_key:'MANAGE-1',name:'Managed fixture',location:'Kabul',description:'Fixture task',status:'Open'};
+  await send('/operations/records',worker,'POST',fixture,403);
+  const created=await send('/operations/records',boss,'POST',fixture,201),path='/operations/records/'+created.id;
+  await send(path,boss,'PATCH',{version:1,name:'Edited fixture'},200);
+  await send(path+'/assign',boss,'PATCH',{version:1,userId:employee.id},409);
+  await send(path+'/assign',boss,'PATCH',{version:2,userId:employee.id},200);
+  await send(path,worker,'PATCH',{version:3,name:'Forbidden'},403);
+  await send(path+'/archive',worker,'POST',{version:3,reason:'Forbidden'},403);
+  await send(path+'/archive',boss,'POST',{version:3,reason:''},400);
+  await send(path+'/archive',boss,'POST',{version:3,reason:'Fixture completed'},200);
+  await get(path,worker,404);
+  await get('/operations/mobile-records?archive=archived',worker,403);
+  const archived=await get('/operations/mobile-records?archive=archived&q=MANAGE-1',boss);assert.equal(archived.total,1);assert.ok(archived.records[0].archived_at);
+  assert.equal((await get('/operations/mobile-records?q=MANAGE-1',boss)).total,0);
+  await send(path+'/restore',boss,'POST',{version:4},200);
+  assert.equal((await get(path,boss)).version,5);
+  assert.equal((await get('/operations/mobile-records?q=MANAGE-1',boss)).total,1);
   await get('/mobile-dashboard',worker,403);await get('/support/dashboard',boss,403);await get('/operations/dashboard-records?metric=invalid',admin,400);
  }finally{if(server){server.closeAllConnections();await new Promise(r=>server.close(r))}db?.close();rmSync(dir,{recursive:true,force:true})}
 });
