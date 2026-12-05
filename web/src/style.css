@@ -78,3 +78,5 @@ td{font-size:14px;line-height:1.5;padding:15px 18px}td strong{font-size:15px}td 
 .app-request-bar::after{content:'';display:block;width:35%;height:100%;background:#3a987b;border-radius:5px;animation:app-progress 1.25s ease-in-out infinite}
 @keyframes app-spin{to{transform:rotate(360deg)}}@keyframes app-progress{from{transform:translateX(-100%)}to{transform:translateX(385%)}}
 @media(prefers-reduced-motion:reduce){.app-spinner,.app-request-bar::after{animation:none}.app-request-bar::after{width:100%}}
+
+.records-loading-row td{padding:0!important}.records-loading-row:hover td{background:transparent}.records-loading-row .app-loading{width:100%}
