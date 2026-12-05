@@ -108,3 +108,6 @@ td{font-size:14px;line-height:1.5;padding:15px 18px}td strong{font-size:15px}td 
 .sk-report .tablewrap{margin-top:16px}
 @keyframes sk-pulse{0%,100%{opacity:1}50%{opacity:.52}}
 @media(prefers-reduced-motion:reduce){.sk-bone{animation:none}}
+
+/* Phase 5A1: mixed direction fields and locale layout. */
+.shell[dir=rtl] input:not([type=email]):not([type=password]):not([dir=ltr]),.shell[dir=rtl] textarea:not([dir=ltr]){text-align:start}.shell input[dir=ltr],.login-page input[type=email],.shell input[type=email],.shell input[type=password],.login-page input[type=password],.shell input[type=date]{direction:ltr;text-align:left;unicode-bidi:isolate}.shell [dir=ltr]{unicode-bidi:isolate}.shell[dir=rtl] .panelhead,.shell[dir=rtl] .heading{min-width:0}.shell[dir=rtl] .tabs button{white-space:normal}

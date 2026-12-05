@@ -1,3 +1,4 @@
+import {tr,language,isRTL,formatKabul,formatNumber,localizedFieldValue,localizedCount} from './localization';
 import React,{createContext,useContext} from 'react';
 import {Text as NativeText,TextInput as NativeInput,StyleSheet} from 'react-native';
 import {useFonts} from 'expo-font';
@@ -39,11 +40,11 @@ function typography(ready,lang,content,weight,style){
 }
 export function useAppFonts(){return useFonts(assets)}
 export function TypographyProvider({lang,ready,children}){return <FontContext.Provider value={{lang,ready}}>{children}</FontContext.Provider>}
-export function Text({style,children,...props}){
+export function Text({style,children,ltr=false,...props}){
  const {lang,ready}=useContext(FontContext),inherited=useContext(WeightContext),flat=StyleSheet.flatten(style)||{},weight=weightOf(flat.fontWeight,inherited);
- return <WeightContext.Provider value={weight}><NativeText {...props} style={[style,typography(ready,lang,plainText(children),weight,flat)]}>{children}</NativeText></WeightContext.Provider>
+ return <WeightContext.Provider value={weight}><NativeText {...props} style={[style,typography(ready,ltr?'en':lang,plainText(children),weight,flat),ltr?{writingDirection:'ltr',textAlign:'left'}:isRTL(lang)?{writingDirection:'rtl',textAlign:flat.textAlign||'right'}:null]}>{children}</NativeText></WeightContext.Provider>
 }
 export function TextInput({style,value,placeholder,keyboardType,secureTextEntry,passwordField,...props}){
  const {lang,ready}=useContext(FontContext),flat=StyleSheet.flatten(style)||{},weight=weightOf(flat.fontWeight),latin=passwordField||secureTextEntry||['email-address','url','numeric','number-pad','decimal-pad','phone-pad'].includes(keyboardType),content=String(value||placeholder||''),effective=latin?'en':lang;
- return <NativeInput {...props} keyboardType={keyboardType} secureTextEntry={secureTextEntry} value={value} placeholder={placeholder} style={[{fontSize:16},style,typography(ready,effective,latin?'':content,weight,flat),latin?{textAlign:'left'}:null]}/>
+ return <NativeInput {...props} keyboardType={keyboardType} secureTextEntry={secureTextEntry} value={value} placeholder={placeholder} style={[{fontSize:16},style,typography(ready,effective,latin?'':content,weight,flat),latin?{textAlign:'left',writingDirection:'ltr'}:isRTL(lang)?{textAlign:'right',writingDirection:'rtl'}:null]}/>
 }
