@@ -28,19 +28,24 @@ export function handoverRows(account,password,issuer,workspace){
   ['Sign-in field',account.role==='admin'?'Any permitted workspace':workspace]
  ];
 }
-// Single-page PDF with byte-accurate object offsets; only generated drawing commands
+// Paginated PDF with byte-accurate object offsets; only generated drawing commands
 // and escaped literal strings enter streams, not raw user-controlled PDF syntax.
 export function encodeHandoverPdf(commands,images=[]){
  const stream=(dict,data)=>join([bytes('<< '+dict+' /Length '+data.length+' >>\nstream\n'),data,bytes('\nendstream')]);
- const resources='/Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >>'+(images.length?' /XObject << '+images.map((_,i)=>'/Im'+i+' '+(8+i)+' 0 R').join(' ')+' >>':'');
+ const pages=Array.isArray(commands[0])?commands:[commands];
+ const pageIds=pages.map((_,i)=>i===0?3:8+(i-1)*2),contentIds=pages.map((_,i)=>i===0?7:9+(i-1)*2),imageStart=8+(pages.length-1)*2;
+ const resources='/Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >>'+(images.length?' /XObject << '+images.map((_,i)=>'/Im'+i+' '+(imageStart+i)+' 0 R').join(' ')+' >>':'');
+ const page=(i)=>bytes('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PAGE_W+' '+PAGE_H+'] /Resources << '+resources+' >> /Contents '+contentIds[i]+' 0 R >>');
+ const contents=i=>stream('',bytes(pages[i].join('\n')));
  const objects=[
   bytes('<< /Type /Catalog /Pages 2 0 R >>'),
-  bytes('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
-  bytes('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PAGE_W+' '+PAGE_H+'] /Resources << '+resources+' >> /Contents 7 0 R >>'),
+  bytes('<< /Type /Pages /Kids ['+pageIds.map(id=>id+' 0 R').join(' ')+'] /Count '+pages.length+' >>'),
+  page(0),
   bytes('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'),
   bytes('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'),
   bytes('<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>'),
-  stream('',bytes(commands.join('\n'))),
+  contents(0),
+  ...pages.slice(1).flatMap((_,i)=>[page(i+1),contents(i+1)]),
   ...images.map(im=>stream('/Type /XObject /Subtype /Image /Width '+im.width+' /Height '+im.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode',im.data))
  ];
  const parts=[bytes('%PDF-1.7\n'),new Uint8Array([37,226,227,207,211,10])],offsets=[0];let size=parts.reduce((n,p)=>n+p.length,0);
@@ -69,7 +74,7 @@ export async function createAccountPdf(account,password,issuer,workspace){
  if(!account?.id||typeof password!=='string')throw Error('Missing account handover information');
  // Wait briefly for already-configured application fonts; no password is sent to a service.
  if(document.fonts?.ready)await Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,1200))]);
- const commands=[],images=[];
+ let commands=[];const pages=[commands],images=[];
  const rect=(x,y,w,h,color)=>commands.push(rgb(color)+' rg '+[x,PAGE_H-y-h,w,h].map(num).join(' ')+' re f');
  const line=(x,y,w,color)=>commands.push(rgb(color)+' RG 0.6 w '+num(x)+' '+num(PAGE_H-y)+' m '+num(x+w)+' '+num(PAGE_H-y)+' l S');
  const text=(value,x,y,size=11,font='F1',color='183b38')=>commands.push('BT /'+font+' '+size+' Tf '+rgb(color)+' rg 1 0 0 1 '+num(x)+' '+num(PAGE_H-y)+' Tm '+pdfString(value)+' Tj ET');
@@ -88,27 +93,32 @@ export async function createAccountPdf(account,password,issuer,workspace){
   const lines=wrap(value,measure,332);
   return {label,lines,font,height:Math.max(31,lines.length*17+12)};
  });
- rect(0,0,PAGE_W,118,'12383a');rect(38,28,34,34,'bce46e');text('F',49,52,23,'F2','12383a');
- text('FIELDOPS SUITE',84,43,19,'F2','ffffff');text('OPERATIONS MANAGEMENT',84,61,9,'F2','c8e0d5');
- text('ACCOUNT HANDOVER',38,96,16,'F2','ffffff');
- text('CONFIDENTIAL - LOGIN CREDENTIALS',38,145,10,'F2','a24f26');
  const x=38,tableWidth=PAGE_W-76,labelWidth=154;let y=165;
- rect(x,y,tableWidth,26,'e4f0e9');text('ACCOUNT INFORMATION',x+11,y+17,10,'F2');text('DETAILS',x+labelWidth+11,y+17,10,'F2');y+=26;
+ const header=(table=true)=>{
+  rect(0,0,PAGE_W,118,'12383a');rect(38,28,34,34,'bce46e');text('F',49,52,23,'F2','12383a');
+  text('FIELDOPS SUITE',84,43,19,'F2','ffffff');text('OPERATIONS MANAGEMENT',84,61,9,'F2','c8e0d5');
+  text('ACCOUNT HANDOVER',38,96,16,'F2','ffffff');
+  text('CONFIDENTIAL - LOGIN CREDENTIALS',38,145,10,'F2','a24f26');
+  y=165;
+  if(table){rect(x,y,tableWidth,26,'e4f0e9');text('ACCOUNT INFORMATION',x+11,y+17,10,'F2');text('DETAILS',x+labelWidth+11,y+17,10,'F2');y+=26}
+ };
+ const footer=()=>{line(x,PAGE_H-42,tableWidth,'dce8e3');text('FieldOps Suite  |  Confidential account handover',x,PAGE_H-25,9,'F1','64787c');text('Page '+pages.length,PAGE_W-80,PAGE_H-25,9,'F1','64787c')};
+ const nextPage=table=>{footer();commands=[];pages.push(commands);header(table)};
+ header();
  for(const row of rows){
+  if(y+row.height>PAGE_H-56)nextPage(true);
   rect(x,y,labelWidth,row.height,'f2f6f4');text(row.label,x+11,y+19,10,'F2');
   row.lines.forEach((value,i)=>draw(value,x+labelWidth+11,y+19+i*17,tableWidth-labelWidth-22,11,row.font));
   line(x,y+row.height,tableWidth,'dce8e3');y+=row.height;
  }
- y+=25;
- // Inputs are bounded; fail visibly rather than producing a clipped credential document.
- if(y+106>PAGE_H-32)throw Error('Account details are too long for the handover page');
+ y+=25;if(y+90>PAGE_H-56)nextPage(false);
  text('FIRST SIGN-IN',x,y,11,'F2','145c54');
  text('1. Open the FieldOps Suite web or mobile application.',x,y+19);
  text('2. Select your assigned workspace and enter the email and temporary password.',x,y+36,10);
  text('3. Replace the temporary password when prompted before accessing records.',x,y+53,10);
  text('Share this file privately. Delete it once the password has been changed.',x,y+77,10,'F2','a24f26');
- line(x,PAGE_H-42,tableWidth,'dce8e3');text('FieldOps Suite  |  Confidential account handover',x,PAGE_H-25,9,'F1','64787c');text('1 / 1',PAGE_W-64,PAGE_H-25,9,'F1','64787c');
- return new Blob([encodeHandoverPdf(commands,images)],{type:'application/pdf'});
+ footer();
+ return new Blob([encodeHandoverPdf(pages,images)],{type:'application/pdf'});
 }
 export function downloadHandover(url,name){
  const a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.appendChild(a);a.click();a.remove();

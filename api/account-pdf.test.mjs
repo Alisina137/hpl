@@ -20,3 +20,14 @@ test('PDF object offsets and content stream are valid byte ranges',()=>{
  entries.forEach((entry,i)=>{const offset=Number(entry.slice(0,10));assert.equal(source.slice(offset,offset+7),(i+1)+' 0 obj')});
  assert.match(source,/\/BaseFont \/Courier/);
 });
+
+test('long account handovers paginate rather than clip',async()=>{
+ const {createAccountPdf}=await import('../web/src/account-pdf.mjs');
+ // ASCII-only fixture: browser-independent mock of the text measurement surface.
+ globalThis.document={createElement:()=>({getContext:()=>({measureText:value=>({width:value.length*11})})})};
+ try{
+  const pdf=await createAccountPdf({id:99,name:'W'.repeat(120),email:'w'.repeat(240)+'@example.test',role:'employee',active:true,created_at:'2026-12-05T10:00:00Z'},'W'.repeat(72),{name:'W'.repeat(120)},'Customer Support');
+  const data=Buffer.from(await pdf.arrayBuffer()).toString('latin1');
+  assert.match(data,/\/Count 2/);assert.match(data,/FIRST SIGN-IN/);assert.match(data,/Page 2/);
+ }finally{delete globalThis.document}
+});
