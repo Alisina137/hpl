@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {modules,fieldOptions} from './modules.mjs';
 export const auditKinds=['record','status','assignment','archive','import','export','account','other'];
 export const kindSQL="COALESCE(audit.event_kind,CASE WHEN audit.action LIKE 'account %' THEN 'account' WHEN audit.action LIKE 'export records%' THEN 'export' WHEN audit.action LIKE 'import %' THEN 'import' WHEN audit.action LIKE 'status:%' THEN 'status' WHEN audit.action LIKE 'assigned%' OR audit.action LIKE 'unassigned%' THEN 'assignment' WHEN audit.action LIKE 'archived%' OR audit.action='restored' THEN 'archive' WHEN audit.action IN ('created','updated','field note updated') THEN 'record' ELSE 'other' END)";
@@ -23,7 +24,7 @@ export function accountChanges(details){
 export async function appendAudit(db,{module,recordId=null,actorId,action,kind,details={}}){
  const actor=await db.prepare('SELECT name,role FROM users WHERE id=?').get(actorId);
  if(!actor)throw Error('Audit actor unavailable');
- await db.prepare('INSERT INTO audit(module,record_id,actor_id,action,event_kind,change_details,actor_name,actor_role) VALUES(?,?,?,?,?,?,?,?)').run(module,recordId,actorId,action,kind,JSON.stringify(details),actor.name,actor.role);
+ await db.prepare('INSERT INTO audit(module,record_id,actor_id,action,event_kind,change_details,actor_name,actor_role) VALUES(?,?,?,?,?,?,?,?)').run(module,recordId,actorId,action,kind,JSON.stringify({...details,notificationOperationId:details.notificationOperationId??randomUUID()}),actor.name,actor.role);
 }
 function safeAction(action,module){
  const text=String(action||'');

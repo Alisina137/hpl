@@ -6,7 +6,7 @@ import {retentionDays,reportExpired} from './retention.mjs';
 import {apiSecurity,originAllowlist,authLimiters} from './security.mjs';
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import {createHash,randomBytes} from 'node:crypto';
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {db} from './db.mjs';
 import {modules,keys,statusChoices,requiresReason,normalizeSerial} from './modules.mjs';
 import {validateRow} from './importer.mjs';
@@ -459,8 +459,9 @@ app.post('/api/:module/records',async(req,res)=>{
    await lockAccounts();await verifySession(req);
    if(assigned!=null&&!await eligibleAssignee(assigned,module))throw accountError(409,'Employee is no longer eligible; choose another assignee');
    const result=await db.prepare('INSERT INTO records(module,external_key,name,payload,status,assigned_to) VALUES(?,?,?,?,?,?)').run(module,row.external_key,row.name,JSON.stringify(row.payload),row.status,assigned);
-   await appendAudit(db,{module,recordId:result.lastInsertRowid,actorId:req.user.id,action:'created',kind:'record',details:{changes:recordChanges(module,null,row)}});
-   if(assigned!=null)await appendAudit(db,{module,recordId:result.lastInsertRowid,actorId:req.user.id,action:'assigned',kind:'assignment',details:{changes:[diff('Assignee ID',null,String(assigned))]}});
+   const notificationOperationId=randomUUID();
+   await appendAudit(db,{module,recordId:result.lastInsertRowid,actorId:req.user.id,action:'created',kind:'record',details:{notificationOperationId,changes:recordChanges(module,null,row)}});
+   if(assigned!=null)await appendAudit(db,{module,recordId:result.lastInsertRowid,actorId:req.user.id,action:'assigned',kind:'assignment',details:{notificationOperationId,changes:[diff('Assignee ID',null,String(assigned))]}});
    return Number(result.lastInsertRowid);
   });
   res.status(201).json({id,version:1});
@@ -513,9 +514,10 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
   if(assigned!=null&&!await eligibleAssignee(assigned,module))throw accountError(409,'Assignee is no longer eligible; reload this record');
   const result=await db.prepare('UPDATE records SET name=?,payload=?,status=?,assigned_to=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL'+(req.user.role==='employee'?' AND assigned_to=?':'')).run(row.name,JSON.stringify(row.payload),row.status,assigned,current.id,module,req.body.version,...(req.user.role==='employee'?[req.user.id]:[]));
   if(!result.changes)return false;
-  await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus+(reason?' — '+reason:''),kind:nextStatus===current.status?'record':'status',details:{changes:recordChanges(module,current,row),reasonRecorded:!!reason}});
-  if((JSON.parse(current.payload).field_note||'')!==(row.payload.field_note||''))await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:'field note updated',kind:'record',details:{changes:[{field:'Field note',private:true}]}});
-  if(String(assigned)!==String(current.assigned_to))await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:assigned==null?'unassigned':'assigned',kind:'assignment',details:{changes:[diff('Assignee ID',current.assigned_to==null?null:String(current.assigned_to),assigned==null?null:String(assigned))]}});
+  const notificationOperationId=randomUUID();
+  await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:nextStatus===current.status?'updated':'status: '+current.status+' → '+nextStatus+(reason?' — '+reason:''),kind:nextStatus===current.status?'record':'status',details:{notificationOperationId,changes:recordChanges(module,current,row),reasonRecorded:!!reason}});
+  if((JSON.parse(current.payload).field_note||'')!==(row.payload.field_note||''))await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:'field note updated',kind:'record',details:{notificationOperationId,changes:[{field:'Field note',private:true}]}});
+  if(String(assigned)!==String(current.assigned_to))await appendAudit(db,{module,recordId:current.id,actorId:req.user.id,action:assigned==null?'unassigned':'assigned',kind:'assignment',details:{notificationOperationId,changes:[diff('Assignee ID',current.assigned_to==null?null:String(current.assigned_to),assigned==null?null:String(assigned))]}});
   return true;
  });
  }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(duplicate(e))return fail(res,409,conflictMessage(e));throw e}

@@ -97,6 +97,15 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   assert.equal((await get(path,boss)).version,5);
   await send(path+'/attachments/'+f.file.id,boss,'DELETE',undefined);assert.equal((await get(path+'/attachments',worker)).files.length,0);
   assert.equal((await get('/operations/mobile-records?q=MANAGE-1',boss)).total,1);
+  const grouped=await send('/operations/records',boss,'POST',{...fixture,external_key:'GROUPED-1',name:'Grouped fixture',assigned_to:employee.id},201);
+  const groupedFeed=await get('/me/notifications',worker),groupedItems=groupedFeed.items.filter(n=>n.external_key==='GROUPED-1');
+  assert.equal(groupedItems.length,1);assert.equal(groupedItems[0].title_key,'New assignment');assert.equal(groupedItems[0].related_keys.length,2);
+  const marked=await send('/me/notifications/read',worker,'POST',{keys:[groupedItems[0].related_keys[1]]},200);
+  assert.equal(marked.unread,groupedFeed.unread-1);assert.equal(marked.items.find(n=>n.key===groupedItems[0].key).read,true);
+  const history=await get('/operations/records/'+grouped.id+'/history',boss);assert.ok(history.events.some(e=>e.action==='created'));assert.ok(history.events.some(e=>e.action==='assigned'));
+  await send('/operations/records/'+grouped.id,boss,'PATCH',{version:1,name:'Separate edit'},200);
+  const nextFeed=await get('/me/notifications',worker);assert.equal(nextFeed.items.filter(n=>n.external_key==='GROUPED-1').length,2);
+  assert.equal(nextFeed.items.find(n=>n.key===groupedItems[0].key).read,true);
   const staffInput={name:'New staff fixture',email:'newstaff@example.test',password:'Temporary123!',role:'employee',module:'operations'};
   await send('/users',worker,'POST',staffInput,403);
   await send('/users',boss,'POST',{...staffInput,module:'support'},403);
