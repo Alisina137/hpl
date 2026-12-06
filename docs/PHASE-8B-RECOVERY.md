@@ -47,3 +47,6 @@ Create a separate SQL login without neon_superuser, role creation, database crea
 
 ## Pending
 Off-device encrypted dump, automated snapshot schedule, restricted role cutover, longer retention, main protection and full restore drill are not verified/applied. Plan limitations and service account access need review before paid changes; no upgrade authorized. Prior 8A CI had 88/89 passing, outdated production-SQLite test corrected to assert refusal and no file creation.
+
+## Windows backup troubleshooting
+The backup subprocess now uses a temporary PEM containing Node's bundled public CA roots for libpq `verify-full` verification, removed immediately after pg_dump. It does not weaken TLS, write plaintext dumps to disk, or reveal raw subprocess errors. On failure, the script reports a safe category. Check the category and correct connectivity/certificates rather than disabling SSL verification. Local Windows backup success still requires operator confirmation.
