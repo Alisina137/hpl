@@ -15,6 +15,7 @@
     "@expo-google-fonts/noto-sans-arabic": "0.4.3",
     "@expo-google-fonts/vazirmatn": "0.4.1",
     "expo": "~57.0.0",
+    "expo-camera": "~57.0.6",
     "expo-constants": "~57.0.25",
     "expo-document-picker": "~57.0.3",
     "expo-file-system": "~57.0.7",
