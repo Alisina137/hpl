@@ -25,6 +25,7 @@ try{
   else if(path==='/me/security')payload={otherSessions:0,sessionExpiresAt:'2026-12-06T10:00:00Z'};
   else if(path==='/overview')payload=Object.fromEntries(keys.map(k=>[k,summary]));
   else if(path==='/users')payload=[];
+  else if(path==='/me/notifications')payload={items:[],unread:0};
   else if(path.endsWith('/summary'))payload=summary;
   else if(path.endsWith('/records'))payload={records:[],total:0,page:1};
   else {return route.fulfill({status:404,json:{error:'Unmocked test route'}})}
@@ -35,6 +36,7 @@ try{
  await page.getByRole('heading',{name:'Organization overview',exact:true}).waitFor();
  const sidebar=page.locator('#workspace-navigation'),main=page.locator('#main-content');
  assert.ok(await sidebar.isVisible());
+ await page.getByRole('button',{name:'Notifications',exact:true}).click();const notifications=page.getByRole('dialog',{name:'Notifications'});await notifications.waitFor();await notifications.getByText('No notifications match this filter.').waitFor();await page.keyboard.press('Escape');await notifications.waitFor({state:'hidden'});
  await page.locator('.skip-main').focus();await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(()=>document.activeElement.id),'main-content');
  const profile=page.locator('.profile-trigger');await profile.click();
