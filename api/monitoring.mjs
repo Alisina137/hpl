@@ -14,11 +14,14 @@ function category(path){
  if(!['operations','logistics','recruitment','inventory','support'].includes(p[1]))return 'other';
  if(p[2]==='records'&&p[4]==='attachments')return 'attachments';
  if(['import','export'].includes(p[2]))return 'transfers';
+ if(p[2]==='analytics')return 'analytics';
+ if(p[2]==='bulk-assignment')return 'records';
+ if(p[2]==='records'&&p[4]==='collaboration')return 'activity';
  if(p[2]==='activity'||p[2]==='records'&&p[4]==='history')return 'activity';
  if(['records','mobile-records','scan-lookup','mobile-calendar','dashboard-records','summary','dashboard'].includes(p[2]))return 'records';
  return 'other';
 }
-const unavailableCodes=new Set(['ECONNREFUSED','ECONNRESET','ETIMEDOUT','EPIPE','ENETUNREACH','EHOSTUNREACH','ENOTFOUND','EAI_AGAIN','57P01','57P02','57P03','53300','08000','08001','08003','08004','08006','08007']);
+const unavailableCodes=new Set(['ECONNREFUSED','ECONNRESET','ETIMEDOUT','EPIPE','ENETUNREACH','EHOSTUNREACH','ENOTFOUND','EAI_AGAIN','57P01','57P02','57P03','53300','08000','08001','08003','08004','08006','08007','55P03','57014']);
 export function safeErrorCode(error){const code=String(error?.code||'');return unavailableCodes.has(code)||/^[0-9A-Z]{5}$/.test(code)||/^SQLITE_[A-Z_]{2,30}$/.test(code)?code:'UNKNOWN'}
 export const isDatabaseUnavailable=error=>unavailableCodes.has(safeErrorCode(error));
 export function createMonitoring({now=Date.now,monotonic=()=>performance.now(),write=e=>console.log(JSON.stringify(e))}={}){

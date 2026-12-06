@@ -1,5 +1,8 @@
 // Shared display translations. API/CSV values remain canonical English and ISO.
 export const messages=Object.freeze({
+ "Service busy. Retry in a moment.":["سیستم مصروف است. لحظه‌ای بعد دوباره تلاش کنید.","سیسټم بوخت دی. لږ وروسته بیا هڅه وکړئ."],
+ "Search scope exceeds 20,000 records. Narrow your filters.":["محدوده جستجو بیشتر از ۲۰٬۰۰۰ سابقه است. فیلترها را محدود کنید.","د لټون ساحه له ۲۰٬۰۰۰ ریکارډونو زیاته ده. چاڼونه محدود کړئ."],
+ "Request cancelled":["درخواست لغو شد","غوښتنه لغوه شوه"],
  "Analytics and data quality":["تحلیل و کیفیت داده‌ها","شننه او د معلوماتو کیفیت"],
  "Current status of records created in each period, not historical status. Archived records excluded.":["وضعیت فعلی سوابق ایجادشده در هر دوره، نه وضعیت تاریخی. سوابق آرشیف‌شده شامل نیستند.","په هره موده کې د جوړو شوو ریکارډونو اوسنی حالت، نه تاریخي حالت. ارشیف شوي ریکارډونه نه شاملېږي."],
  "Quality checks cover all active records. Categories may overlap.":["بررسی کیفیت همه سوابق فعال را پوشش می‌دهد. دسته‌ها ممکن است هم‌پوشانی داشته باشند.","د کیفیت کتنې ټول فعال ریکارډونه پوښي. کټګورۍ یو پر بل راتللی شي."],

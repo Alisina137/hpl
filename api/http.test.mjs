@@ -19,5 +19,6 @@ test('transport handles JSON, binary download, HTTP errors and timeout without r
   await assert.rejects(http(base+'/denied'),e=>e.status===401&&!isConnectionError(e));
   await assert.rejects(http(base+'/bad'),e=>e.code==='INVALID_RESPONSE');
   await assert.rejects(http(base+'/slow',{method:'POST'},'json',180),e=>e.code==='REQUEST_TIMEOUT'&&isConnectionError(e));assert.equal(writes,1);
+  const controller=new AbortController();const pending=http(base+'/slow',{signal:controller.signal});controller.abort();await assert.rejects(pending,e=>e.code==='REQUEST_CANCELLED'&&!isConnectionError(e));
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
 });
