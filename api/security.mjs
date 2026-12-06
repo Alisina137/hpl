@@ -1,5 +1,16 @@
 import {createHash} from 'node:crypto';
 const digest=value=>createHash('sha256').update(value).digest('hex');
+// bcrypt uses at most 72 UTF-8 bytes. Reject overlong credentials before
+// verification as well as creation; otherwise suffixes may be silently ignored.
+export function passwordWithinBcryptLimit(value){return typeof value==='string'&&Buffer.byteLength(value,'utf8')<=72}
+export function validPassword(value,minLength=10){return passwordWithinBcryptLimit(value)&&value.length>=minLength}
+export function validateDatabaseEnvironment(env=process.env){
+ if(env.NODE_ENV!=='production')return;
+ if(env.SEED_DEMO==='true')throw Error('Demo seeding is forbidden in production');
+ if(!env.DATABASE_URL)throw Error('Production requires a PostgreSQL DATABASE_URL');
+ let url;try{url=new URL(env.DATABASE_URL)}catch{throw Error('Production requires a valid PostgreSQL DATABASE_URL')}
+ if(!['postgres:','postgresql:'].includes(url.protocol)||!url.hostname)throw Error('Production requires a real PostgreSQL DATABASE_URL');
+}
 export function createLimiter({limit,windowMs=900000,maxKeys=10000,clock=Date.now}){
  const entries=new Map();let nextSweep=0;
  return {take(key){
@@ -19,18 +30,19 @@ export function originAllowlist(env=process.env){
 export function apiSecurity(allowed){return (req,res,next)=>{
  res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'});res.vary('Origin');
  const origin=req.get('Origin');
- if(origin){if(!allowed.has(origin))return res.status(403).json({error:'Origin not allowed'});res.set({'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET,POST,PATCH,OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Expose-Headers':'X-Export-Count, Content-Disposition, Retry-After','Access-Control-Max-Age':'600'})}
+ if(origin){if(!allowed.has(origin))return res.status(403).json({error:'Origin not allowed'});res.set({'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Expose-Headers':'X-Export-Count, Content-Disposition, Retry-After','Access-Control-Max-Age':'600'})}
  if(req.method==='OPTIONS')return res.status(204).end();next();
 }}
-export function authLimiters(){
- const ip=createLimiter({limit:120}),account=createLimiter({limit:8}),password=createLimiter({limit:10});
+export function authLimiters({clock=Date.now}={}){
+ const ip=createLimiter({limit:120,clock}),account=createLimiter({limit:8,clock}),accountAcrossIps=createLimiter({limit:30,clock}),password=createLimiter({limit:10,clock});
  const deny=(res,result)=>{res.set('Retry-After',String(result.retryAfter));return res.status(429).json({error:'Too many attempts. Try again later.'})};
  return {login(req,res,next){
   const addr=req.ip||req.socket.remoteAddress||'unknown',email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase().slice(0,254):'invalid';
   const ipResult=ip.take(digest(addr));if(!ipResult.ok)return deny(res,ipResult);
   const key=digest(addr+'\0'+email),result=account.take(key);if(!result.ok)return deny(res,result);
-  req.clearLoginLimit=()=>account.clear(key);next();
+  const identity=digest(email),across=accountAcrossIps.take(identity);if(!across.ok)return deny(res,across);
+  req.clearLoginLimit=()=>{account.clear(key);accountAcrossIps.clear(identity)};next();
  },password(req,res,next){
-  const key=digest(String(req.user.id)+'\0'+(req.ip||'unknown')),result=password.take(key);if(!result.ok)return deny(res,result);req.clearPasswordLimit=()=>password.clear(key);next();
+  const key=digest(String(req.user.id)),result=password.take(key);if(!result.ok)return deny(res,result);req.clearPasswordLimit=()=>password.clear(key);next();
  }};
 }

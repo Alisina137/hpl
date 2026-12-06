@@ -18,6 +18,15 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  });
  let ready=false;const deadline=Date.now()+30000;while(Date.now()<deadline&&child.exitCode===null&&!startupError){try{const r=await api('/health');if(r.status===200){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,100))}assert.ok(ready,'API failed to start (exit='+child.exitCode+'): '+startupError+'\n'+startupLog);
  const admin=await login('admin@demo.local'),logistics=await login('logistics@demo.local','logistics');
+ const boundary='a'.repeat(72),boundaryEmail='password-boundary@example.test';
+ assert.equal((await api('/users',admin,'POST',{name:'Boundary fixture',email:boundaryEmail,password:boundary,role:'employee',module:'operations'})).status,201);
+ assert.equal((await api('/login',null,'POST',{email:boundaryEmail,password:boundary+'b'})).status,401);
+ const boundaryLogin=await api('/login',null,'POST',{email:boundaryEmail,password:boundary});assert.equal(boundaryLogin.status,200);
+ assert.equal((await api('/change-password',boundaryLogin.data.token,'POST',{currentPassword:boundary+'b',newPassword:'NewBoundary2026!'})).status,400);
+ assert.equal((await api('/change-password',boundaryLogin.data.token,'POST',{currentPassword:boundary,newPassword:'NewBoundary2026!'})).status,200);
+ assert.equal((await api('/logout',boundaryLogin.data.token,'POST')).status,200);
+ assert.equal((await api('/me',boundaryLogin.data.token)).status,401);
+
  assert.equal((await api('/operations/records',logistics)).status,403);
  assert.equal((await api('/logistics/records',logistics)).status,200);
  assert.equal((await api('/login',null,'POST',{email:'logistics@demo.local',password:'DemoPass2026!',field:'support'})).status,403);

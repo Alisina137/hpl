@@ -3,7 +3,7 @@ import {notificationFeed,markNotices,validPushToken,pushEnabled} from './mobile-
 import {startPushWorker} from './mobile-push.mjs';
 import {kabulDay,classify,dashboardSummary,dashboardFilters} from './mobile-dashboard.mjs';
 import {retentionDays,reportExpired} from './retention.mjs';
-import {apiSecurity,originAllowlist,authLimiters} from './security.mjs';
+import {apiSecurity,originAllowlist,authLimiters,passwordWithinBcryptLimit,validPassword} from './security.mjs';
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
@@ -33,7 +33,6 @@ async function verifySession(req){
  const actor=await db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1').get(hash(req.token),Date.now());
  if(!actor||actor.role!==req.user.role||actor.module!==req.user.module||actor.must_change_password)throw accountError(401,'Session changed. Sign in again.');
 }
-function validPassword(value){return typeof value==='string'&&value.length>=10&&Buffer.byteLength(value,'utf8')<=72}
 const validId=value=>(typeof value==='number'||typeof value==='string')&&/^[1-9][0-9]{0,14}$/.test(String(value));
 async function accountAudit(actor,subject,action,details={}){
  const module=subject.module||'accounts';
@@ -63,7 +62,7 @@ async function serialExists(module,payload,excludeId){
 }
 app.post('/api/login',limits.login,async(req,res)=>{
  const {email,password,field}=req.body||{};
- if(typeof email!=='string'||typeof password!=='string'||email.length>254||Buffer.byteLength(password,'utf8')>4096||(field!=null&&field!==''&&(typeof field!=='string'||!Object.hasOwn(modules,field))))return fail(res,401,'Invalid credentials');
+ if(typeof email!=='string'||!passwordWithinBcryptLimit(password)||email.length>254||(field!=null&&field!==''&&(typeof field!=='string'||!Object.hasOwn(modules,field))))return fail(res,401,'Invalid credentials');
  try{
  const candidate=await db.prepare('SELECT * FROM users WHERE email=? COLLATE NOCASE').get(email.trim());
  const matched=await bcrypt.compare(password,candidate?.password_hash||dummyHash);
@@ -96,7 +95,7 @@ app.get('/api/me',(req,res)=>res.json({user:publicUser(req.user),modules:req.use
 app.post('/api/logout',async(req,res)=>{await db.transaction(async()=>{await lockAccounts();await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.token))});res.json({ok:true})});
 app.post('/api/change-password',limits.password,async(req,res)=>{
  const current=req.body?.currentPassword,replacement=req.body?.newPassword;
- if(typeof current!=='string'||Buffer.byteLength(current,'utf8')>4096)return fail(res,400,'Current password is incorrect');
+ if(!passwordWithinBcryptLimit(current))return fail(res,400,'Current password is incorrect');
  if(!validPassword(replacement))return fail(res,400,'New password must contain at least 10 characters and at most 72 UTF-8 bytes');
  if(!await bcrypt.compare(current,req.user.password_hash))return fail(res,400,'Current password is incorrect');
  if(current===replacement)return fail(res,400,'Choose a different password');

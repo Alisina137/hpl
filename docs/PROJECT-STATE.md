@@ -224,3 +224,6 @@
 
 ### Post-7H — Records and My Work layout consistency
 - Shared one task-list component for My Work and Records across roles. Same four queue buttons, compact card styling, search, collapsible filters/calendar, icon controls, count and pagination. Records defaults to all active (including finished) department records and preserves unassigned/assigned filters, admin workspace navigation, manager/admin create/CSV/archive controls and exact assignee drilldowns; My Work remains own-only. Explicit `view=records` allows department-scoped status queues with existing read permissions, not mutation rights or cross-department access. Employee calendar still own-only. Runtime unchanged; physical verification pending.
+
+### Phase 8A — Authentication and security hardening
+- Cross-address email and user password-change attempt limits, consistent bcrypt verification byte boundary, production database fail-closed guard, CORS DELETE support and transactional administrator bootstrap. Added security unit and HTTP regression tests; preserved existing roles/session API and runtime 1.4.1. No live account, database, native dependency, or environment changes. See docs/PHASE-8A-SECURITY.md for limitations and acceptance gates.
