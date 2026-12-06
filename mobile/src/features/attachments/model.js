@@ -1,7 +1,7 @@
 export const maxFileBytes=2097152;
 export const allowedMime=['image/jpeg','image/png','application/pdf'];
 export const barcodeTypes=['qr','code128','code39','ean13','ean8','upc_a','upc_e','datamatrix'];
-export function validScan(value){return typeof value==='string'&&value.trim().length>0&&value.trim().length<=160&&!/[\u0000-\u001f\u007f]/.test(value)&&!/^[a-z][a-z0-9+.-]*:\/\//i.test(value.trim())}
+export function validScan(value){if(typeof value!=='string')return false;const code=value.normalize('NFKC').trim();return code.length>0&&code.length<=160&&!/[\u0000-\u001f\u007f]/.test(code)&&!/^[a-z][a-z0-9+.-]*:\/\//i.test(code)}
 export function canUseAttachments(user,record){return !!user&&!!record&&(user.role==='admin'||user.module===record.module)&&(user.role!=='employee'||!record.archived_at&&String(record.assigned_to)===String(user.id))}
 export function canRemove(user,record,file){return canUseAttachments(user,record)&&!record.archived_at&&(user.role!=='employee'||String(file.uploader_id)===String(user.id))}
 export const safeLocalName=name=>String(name||'attachment').replace(/[^A-Za-z0-9._-]/g,'_').replace(/^\.+/,'').slice(0,100)||'attachment';

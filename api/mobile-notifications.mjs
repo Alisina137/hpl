@@ -10,7 +10,7 @@ export function buildNotices(user,rows,events,day){
  for(const e of events){const row=current.get(str(e.record_id));if(!row||str(e.actor_id)===str(user.id))continue;
   let kind=e.event_kind==='assignment'?'assignment':e.event_kind==='status'?'status':e.event_kind==='record'||e.event_kind==='import'?'record':null;
   if(!kind)continue;
-  if(kind==='assignment'&&user.role==='employee'){let changes;try{changes=JSON.parse(e.change_details||'{}').changes}catch{}if(!changes?.some(c=>c.field==='Assignee ID'&&str(c.after)===str(user.id)))continue}
+  if(kind==='assignment'&&user.role==='employee'){let changes;try{changes=JSON.parse(e.change_details||'{}').changes}catch{}if(!Array.isArray(changes)||!changes.some(c=>c.field==='Assignee ID'&&str(c.after)===str(user.id)))continue}
   notices.push({key:'a:'+e.id,kind,module:row.module,record_id:Number(row.id),external_key:row.external_key,name:row.name,status:row.status,created_at:e.created_at});
  }
  const reminders=[];for(const row of current.values()){const c=classify(row.module,row,day),kind=c.overdue?'overdue':c.dueToday?'dueToday':c.upcoming?'upcoming':null;if(!kind)continue;reminders.push({key:'d:'+row.id+':'+c.deadline+':'+kind,kind,module:row.module,record_id:Number(row.id),external_key:row.external_key,name:row.name,status:row.status,deadline:c.deadline})}

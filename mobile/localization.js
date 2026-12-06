@@ -1,5 +1,25 @@
 // Shared display translations. API/CSV values remain canonical English and ISO.
 export const messages=Object.freeze({
+  "Close preview": ["بستن پیش‌نمایش","مخکتنه بنده کړئ"],
+  "Attachment operation failed": ["عملیات ضمیمه ناموفق بود","د ضمیمې عملیات ناکام شول"],
+  "Attachment limit reached": ["حد تعداد ضمیمه‌ها تکمیل شده","د ضمیمو حد پوره شو"],
+  "Attachment storage limit reached": ["فضای ذخیره ضمیمه‌ها تکمیل شده","د ضمیمو د زېرمه کولو حد پوره شو"],
+  "Attachment not found": ["ضمیمه یافت نشد","ضمیمه ونه موندل شوه"],
+  "Only the uploader or a manager can remove this attachment": ["فقط بارگذار یا مدیر می‌تواند این ضمیمه را حذف کند","یوازې پورته کوونکی یا مدیر دا ضمیمه ړنګولی شي"],
+  "Invalid attachment": ["ضمیمه نامعتبر","ناسمه ضمیمه"],
+  "attachment added": ["ضمیمه افزوده شد","ضمیمه زیاته شوه"],
+  "attachment removed": ["ضمیمه حذف شد","ضمیمه ړنګه شوه"],
+  "Invalid scan value": ["مقدار اسکن نامعتبر است","د سکین ارزښت ناسم دی"],
+  "Invalid notification selection": ["انتخاب اعلان نامعتبر است","د خبرتیا ټاکنه ناسمه ده"],
+  "Notifications changed. Refresh and try again.": ["اعلان‌ها تغییر کرده‌اند. تازه‌سازی و دوباره تلاش کنید.","خبرتیاوې بدلې شوې. تازه یې کړئ او بیا هڅه وکړئ."],
+  "Push notifications are not configured": ["اعلان‌های گوشی تنظیم نشده‌اند","د ټیلیفون خبرتیاوې نه دي تنظیم شوي"],
+  "Invalid push token": ["توکن اعلان نامعتبر است","د خبرتیا توکن ناسم دی"],
+  "Show more": ["نمایش بیشتر","نور وښایئ"],
+  "Connection restored": ["اتصال برقرار شد","اړیکه بېرته جوړه شوه"],
+  "Reconnecting…": ["در حال اتصال دوباره…","بېرته نښلول کېږي…"],
+  "File saved.": ["فایل ذخیره شد.","فایل خوندي شو."],
+  "Record attachments unavailable": ["ضمیمه‌های سابقه در دسترس نیستند","د ریکارډ ضمیمې نشته"],
+  "No notifications match this filter.": ["اعلانی مطابق این فیلتر نیست.","له دې چاڼ سره خبرتیا نشته."],
   "Field Operations": [
     "عملیات ساحوی",
     "ساحوي عملیات"
@@ -2920,12 +2940,13 @@ export function tr(lang,key){if(key==null)return '';const s=String(key),entry=Ob
 const locales={en:'en-GB',fa:'fa-AF',ps:'ps-AF'};
 export function formatNumber(lang,value){if(value==null||value==='—')return '—';return new Intl.NumberFormat(locales[language(lang)],{maximumFractionDigits:2}).format(Number(value))}
 const months={fa:['حمل','ثور','جوزا','سرطان','اسد','سنبله','میزان','عقرب','قوس','جدی','دلو','حوت'],ps:['وری','غویی','غبرګولی','چنګاښ','زمری','وږی','تله','لړم','لیندۍ','مرغومی','سلواغه','کب']};
-function parseDate(value){if(!value)return null;if(value instanceof Date)return Number.isFinite(value.getTime())?value:null;let s=String(value);if(/^\d{4}-\d{2}-\d{2}$/.test(s))s+='T12:00:00Z';else if(!/(?:Z|[+-]\d{2}:\d{2})$/i.test(s))s=s.replace(' ','T')+'Z';const date=new Date(s);return Number.isFinite(date.getTime())?date:null}
+function parseDate(value){if(value==null||value==='')return null;if(typeof value==='number'){const d=new Date(value);return Number.isFinite(d.getTime())?d:null}if(value instanceof Date)return Number.isFinite(value.getTime())?value:null;let s=String(value);if(/^\d{4}-\d{2}-\d{2}$/.test(s))s+='T12:00:00Z';else if(!/(?:Z|[+-]\d{2}:\d{2})$/i.test(s))s=s.replace(' ','T')+'Z';const date=new Date(s);return Number.isFinite(date.getTime())?date:null}
+const dateFormatters=new Map();
+function dateFormatter(locale,withTime,persian=false){const key=locale+'|'+withTime+'|'+persian;if(!dateFormatters.has(key)){const options={timeZone:'Asia/Kabul',year:'numeric',month:persian?'numeric':'short',day:'numeric',...(withTime?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{})};dateFormatters.set(key,new Intl.DateTimeFormat(locale,{...options,...(persian?{calendar:'persian'}:{})}))}return dateFormatters.get(key)}
 export function formatKabul(lang,value,withTime=true){
  const date=parseDate(value);if(!date)return tr(lang,'Not recorded');lang=language(lang);
- const options={timeZone:'Asia/Kabul',year:'numeric',month:'short',day:'numeric',...(withTime?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{})};
- if(lang==='en')return new Intl.DateTimeFormat('en-GB',options).format(date);
- try{const fmt=new Intl.DateTimeFormat('en-GB-u-ca-persian-nu-latn',{...options,month:'numeric',calendar:'persian'});if(fmt.resolvedOptions().calendar!=='persian')throw Error('Calendar unavailable');const parts=Object.fromEntries(fmt.formatToParts(date).map(p=>[p.type,p.value])),month=Number(parts.month);if(!months[lang][month-1]||!parts.year||!parts.day)throw Error('Missing calendar parts');const text=formatNumber(lang,Number(parts.day))+' '+months[lang][month-1]+' '+new Intl.NumberFormat(locales[lang],{useGrouping:false}).format(Number(parts.year));return withTime?text+'، '+parts.hour+':'+parts.minute:text}catch{return new Intl.DateTimeFormat('en-GB',options).format(date)+' (Gregorian)'}
+ if(lang==='en')return dateFormatter('en-GB',withTime).format(date);
+ try{const fmt=dateFormatter('en-GB-u-ca-persian-nu-latn',withTime,true);if(fmt.resolvedOptions().calendar!=='persian')throw Error('Calendar unavailable');const parts=Object.fromEntries(fmt.formatToParts(date).map(p=>[p.type,p.value])),month=Number(parts.month);if(!months[lang][month-1]||!parts.year||!parts.day)throw Error('Missing calendar parts');const text=formatNumber(lang,Number(parts.day))+' '+months[lang][month-1]+' '+new Intl.NumberFormat(locales[lang],{useGrouping:false}).format(Number(parts.year));return withTime?text+'، '+localizedDigits(lang,parts.hour+':'+parts.minute):text}catch{return dateFormatter('en-GB',withTime).format(date)+' ('+tr(lang,'Gregorian')+')'}
 }
 export function localizedFieldValue(lang,key,value){if(value==null||value==='')return '—';if(['planned_date','expected_date','interview_date','acquisition_date'].includes(key))return formatKabul(lang,value,false);if(['priority','channel'].includes(key))return tr(lang,value);return value}
 export function localizedCount(lang,shown,total){const a=formatNumber(lang,shown),b=formatNumber(lang,total);return lang==='fa'?a+' از '+b+' سابقه':lang==='ps'?a+' له '+b+' ریکارډونو':a+' of '+b+' records'}

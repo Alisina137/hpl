@@ -48,8 +48,8 @@ export function Text({style,children,ltr=false,...props}){
  const nested=useContext(TextNestingContext),fontSize=flat.fontSize??(nested?undefined:14),compact=fontSize===undefined?null:{fontSize:compactFontSize(fontSize)};
  return <WeightContext.Provider value={weight}><TextNestingContext.Provider value={true}><NativeText {...props} style={[style,compact,typography(ready,ltr?'en':lang,plainText(children),weight,{...flat,...compact}),ltr?{writingDirection:'ltr',textAlign:'left'}:isRTL(lang)?{writingDirection:'rtl',textAlign:flat.textAlign||'right'}:null]}>{children}</NativeText></TextNestingContext.Provider></WeightContext.Provider>
 }
-export function TextInput({style,value,placeholder,keyboardType,secureTextEntry,passwordField,...props}){
- const {lang,ready}=useContext(FontContext),flat=StyleSheet.flatten(style)||{},weight=weightOf(flat.fontWeight),latin=passwordField||secureTextEntry||['email-address','url','numeric','number-pad','decimal-pad','phone-pad'].includes(keyboardType),content=String(value||placeholder||''),effective=latin?'en':lang;
+export function TextInput({style,value,placeholder,keyboardType,secureTextEntry,passwordField,ltr=false,...props}){
+ const {lang,ready}=useContext(FontContext),flat=StyleSheet.flatten(style)||{},weight=weightOf(flat.fontWeight),latin=ltr||passwordField||secureTextEntry||['email-address','url','numeric','number-pad','decimal-pad','phone-pad'].includes(keyboardType),content=String(value||placeholder||''),effective=latin?'en':lang;
  const compact={fontSize:compactFontSize(flat.fontSize??16)};
  return <NativeInput {...props} keyboardType={keyboardType} secureTextEntry={secureTextEntry} value={value} placeholder={placeholder} style={[style,compact,typography(ready,effective,latin?'':content,weight,{...flat,...compact}),latin?{textAlign:'left',writingDirection:'ltr'}:isRTL(lang)?{textAlign:'right',writingDirection:'rtl'}:null]}/>
 }

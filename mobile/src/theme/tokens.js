@@ -2,7 +2,7 @@
 export const colors=Object.freeze({
  header:'#12383a',primary:'#175e51',primaryPressed:'#124b40',accent:'#bce46e',
  canvas:'#f5f8f6',surface:'#ffffff',surfaceSoft:'#f1f6f3',border:'#dce8e3',
- text:'#173a38',muted:'#526e65',subtle:'#617c74',onPrimary:'#ffffff',
+ text:'#173a38',muted:'#526e65',subtle:'#4e6b62',onPrimary:'#ffffff',
  onHeader:'#e0eee7',onHeaderMuted:'#a2c4b8',skeleton:'#e3ebe7',
  danger:'#9d352d',dangerSurface:'#fff1eb',warning:'#79451d',warningSurface:'#fff6e8',
  focus:'#1b8070',overlay:'#102b31aa'
