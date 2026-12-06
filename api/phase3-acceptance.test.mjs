@@ -9,6 +9,7 @@ import {once} from 'node:events';
 import {parseCSV} from './importer.mjs';
 import {serializeCsv} from './csv-export.mjs';
 import {modules} from './modules.mjs';
+import {queuesFor,queuePath} from '../mobile/src/domain/department-workflows.js';
 
 test('A04: complete ingestion, durable reports, export and concurrent confirmation',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'fieldops-a04-'));
@@ -38,11 +39,11 @@ test('A04: complete ingestion, durable reports, export and concurrent confirmati
  const records=(module,q)=>request('/'+module+'/records?q='+encodeURIComponent(q),admin);
  const history=(module,token=admin)=>request('/'+module+'/import/history',token);
  const fixtures={
-  operations:{location:'Kabul',description:'Site task'},
-  logistics:{origin:'Kabul',destination:'Herat'},
-  recruitment:{position:'Assistant',contact:'test@example.test'},
-  inventory:{serial:'A04-SERIAL',location:'Kabul'},
-  support:{channel:'Email',description:'Support request'}
+  operations:{location:'Kabul',description:'Site task',task_type:'Inspection',site_access:'Fixture access',safety_note:'Fixture safety',planned_date:'2020-01-02'},
+  logistics:{origin:'Kabul',destination:'Herat',transport_mode:'Road',dispatch_date:'2020-01-01',expected_date:'2020-01-02',delivery_note:'Fixture delivery'},
+  recruitment:{position:'Assistant',contact:'test@example.test',employment_type:'Contract',application_date:'2020-01-01',interview_date:'2020-01-02',interview_note:'Fixture interview'},
+  inventory:{serial:'A04-SERIAL',location:'Kabul',asset_model:'Fixture model',asset_condition:'Good',maintenance_due:'2020-01-02'},
+  support:{channel:'Email',description:'Support request',case_category:'Technical issue',resolution_due:'2020-01-02',resolution_note:'Fixture resolution'}
  };
  for(const [module,fields] of Object.entries(fixtures)){
   const initial=modules[module].statuses[0];
@@ -58,7 +59,9 @@ test('A04: complete ingestion, durable reports, export and concurrent confirmati
   const p=await preview(module,csv);assert.equal(p.status,200,module);assert.deepEqual(p.data.counts,{inserted:1,updated:1,unchanged:0,rejected:2,superseded:1},module);
   assert.equal((await request(oldRoute,admin)).data.name,'Old name');assert.equal((await records(module,newKey)).data.total,0);
   const imported=await confirm(module,csv,p);assert.equal(imported.status,200,module);assert.equal(imported.data.rows.length,5);
-  assert.equal((await request(oldRoute,admin)).data.name,'Updated name');assert.equal((await records(module,newKey)).data.records[0].name,last.name);
+  assert.equal((await request(oldRoute,admin)).data.name,'Updated name');const expanded=(await records(module,newKey)).data.records[0];assert.equal(expanded.name,last.name);for(const [key,value] of Object.entries(fields))assert.equal(expanded.payload[key],value,module+' '+key);
+  const deadline=await request('/'+module+'/dashboard-records?metric=overdue&q=A04-',admin);assert.equal(deadline.status,200);assert.equal(deadline.data.total,2,module);for(const q of queuesFor(module,'admin')){const result=await request(queuePath(module,q),admin);assert.equal(result.status,200,module+' '+q.label)}
+  const oldHeaders=['external_key','name',...Object.keys(fields).slice(0,2),'status'];const oldCsv=serializeCsv(oldHeaders,[last]);const preserved=await preview(module,oldCsv);assert.equal(preserved.status,200);assert.equal(preserved.data.counts.unchanged,1,module);
   const saved=await request('/'+module+'/import/history/'+imported.data.id,admin);assert.deepEqual(saved.data.rows,imported.data.rows);
   const p2=await preview(module,csv),repeat=await confirm(module,csv,p2);assert.equal(repeat.status,200);assert.equal(repeat.data.unchanged,2);assert.equal(repeat.data.inserted+repeat.data.updated,0);
   const version=(await request(oldRoute,admin)).data.version;
