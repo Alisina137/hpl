@@ -33,7 +33,7 @@ export function mobileRecordQuery(module,query,user){
  const page=Math.min(1000,Math.max(1,Number.parseInt(query.page,10)||1));
  return {...selection,q,fieldValue,metric,date,order:sort==='name'&&user.role==='employee'&&privateNames(module)?'LOWER(external_key) ASC,id ASC':orders[sort],page,scan:!!(q.trim()||fieldValue.trim()||metric&&!sqlMetric||date)};
 }
-export function filterMobileRows(module,rows,query,day,user){return rows.filter(row=>matchesRecord(module,user?projectedRecord(row,user):row,query.q,query.fieldValue)&&matchesSchedule(module,row,query.date)&&(!query.metric||classify(module,row,day)[query.metric]))}
+export function filterMobileRows(module,rows,query,day,user){return rows.filter(row=>{const visible=user?projectedRecord(row,user):row;return matchesRecord(module,visible,query.q,query.fieldValue)&&matchesSchedule(module,visible,query.date)&&(!query.metric||classify(module,visible,day)[query.metric])})}
 
 export function metricSql(module,metric){
  if(!metric||metric==='all')return {where:'1=1',args:[]};

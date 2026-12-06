@@ -13,8 +13,8 @@ export const views={
  operations:{unit:'Tasks',singular:'task',description:'Coordinate field tasks, locations and daily assignments.',metrics:[['Open','Open tasks'],['In progress','In progress'],['Completed','Completed']],columns:['location','priority','planned_date']},
  logistics:{unit:'Shipments',singular:'shipment',description:'Monitor dispatches, delivery routes and shipment exceptions.',metrics:[['Pending','Pending dispatch'],['In transit','In transit'],['Exception','Exceptions']],columns:['origin','destination','driver','expected_date']},
  recruitment:{unit:'Candidates',singular:'candidate',description:'Track applications, interviews and hiring decisions.',metrics:[['Screening','Screening'],['Interview','Interviews'],['Hired','Hired']],columns:['position','source','interview_date']},
- inventory:{unit:'Assets',singular:'asset',description:'Manage equipment, locations and maintenance.',metrics:[['Available','Available'],['Assigned','Allocated'],['Maintenance','Maintenance']],columns:['serial','location','category','holder']},
- support:{unit:'Cases',singular:'case',description:'Prioritize support requests and follow them through resolution.',metrics:[['Open','Open cases'],['Investigating','Investigating'],['Resolved','Resolved']],columns:['priority','channel','contact']}
+ inventory:{unit:'Assets',singular:'asset',description:'Manage equipment, locations and maintenance.',metrics:[['Available','Available'],['Assigned','Allocated'],['Maintenance','Maintenance']],columns:['serial','location','category','holder','maintenance_due']},
+ support:{unit:'Cases',singular:'case',description:'Prioritize support requests and follow them through resolution.',metrics:[['Open','Open cases'],['Investigating','Investigating'],['Resolved','Resolved']],columns:['priority','channel','contact','resolution_due']}
 };
 export function statusTone(status){return ['Completed','Delivered','Hired','Resolved','Closed','Available'].includes(status)?'done':['Exception','Rejected','Maintenance','Retired'].includes(status)?'attention':'progress'}
 export function countStatus(summary,status){return Number(summary?.byStatus?.find(x=>x.status===status)?.count||0)}

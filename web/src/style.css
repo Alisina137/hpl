@@ -160,3 +160,6 @@ button.primary,button.secondary,.pagination button,.modalhead button,.profile-tr
 
 /* Group D shared collaboration and notification surfaces. */
 .notification-trigger{width:44px;min-width:44px;height:44px;display:inline-grid;place-items:center;padding:0}.workflow-event{border:1px solid var(--ui-border);border-radius:var(--ui-card-radius);padding:var(--ui-space-4);display:grid;gap:var(--ui-space-2);min-width:0;overflow-wrap:anywhere}.workflow-event small{color:var(--ui-muted)}.workflow-actions{display:flex;gap:var(--ui-space-2);flex-wrap:wrap}.workflow-actions button{min-height:44px}.stack textarea{display:block;width:100%;max-width:100%;min-height:80px;margin-top:7px;padding:12px;border:1px solid var(--ui-border);border-radius:var(--ui-input-radius);resize:vertical}.stack input[type=file]{max-width:100%}
+
+/* Group E — department operational queues */
+.department-queue-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 0;border-top:1px solid var(--ui-border);overflow-wrap:anywhere}.department-queue-row>div{flex:1;min-width:120px}.department-queue-row small{display:block;color:var(--ui-muted);margin-top:4px}.department-queues .workflow-actions{margin-top:10px}

@@ -1,4 +1,5 @@
-import {modules,requiredFields,fieldOptions,dateFields} from './modules.mjs';
+import {modules,requiredFields,fieldOptions,dateFields,multilineFields} from './modules.mjs';
+import {departmentDateConflict,departmentDateError} from '../mobile/src/domain/department-workflows.js';
 // Strict RFC-style CSV tokenizer. Preserve physical source line numbers.
 export function parseCSV(text){
  if(typeof text!=='string'||Buffer.byteLength(text,'utf8')>500000)throw Error('CSV required (max 500 KB UTF-8)');
@@ -41,7 +42,7 @@ export function validateRow(module,row,{legacyStatusOnly=false}={}){
   if(key==='name')continue;
   const raw=row[key]??'';
   if(typeof raw!=='string')throw new Error(label+' must be text');
-  const value=raw.trim(),max=['description','field_note','note'].includes(key)?1000:500;
+  const value=raw.trim(),max=multilineFields.includes(key)?1000:500;
   if(value.length>max)throw new Error(label+' must contain at most '+max+' characters');
   if(!legacyStatusOnly){
    if(requiredFields[module].includes(key)&&!value)throw new Error(label+' is required');
@@ -53,5 +54,6 @@ export function validateRow(module,row,{legacyStatusOnly=false}={}){
   }
   payload[key]=value;
  }
+ if(!legacyStatusOnly&&departmentDateConflict(module,payload))throw Error(departmentDateError);
  return {external_key,name,status,payload};
 }

@@ -1,5 +1,6 @@
 import {modules} from './modules.mjs';
-export const deadlineFields=Object.freeze({operations:'planned_date',logistics:'expected_date',recruitment:'interview_date'});
+import {scheduleFields} from '../mobile/src/features/records/calendar-model.js';
+export const deadlineFields=scheduleFields;
 export const finishedStatuses={operations:['Completed'],logistics:['Delivered'],recruitment:['Hired','Rejected'],inventory:['Retired'],support:['Resolved','Closed']};
 export const progressingStatuses={operations:['In progress'],logistics:['In transit'],recruitment:['Screening','Interview'],inventory:['Assigned','Maintenance'],support:['Investigating']};
 export const dashboardFilters=Object.freeze(['all','assigned','unassigned','outstanding','finished','inProgress','dueToday','overdue','upcoming','attention']);
