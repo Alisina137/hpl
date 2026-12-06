@@ -124,6 +124,13 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   const subject=await get(subjectPath,admin);assert.ok(subject.total>=4);assert.ok(subject.events.every(e=>String(e.meta.accountId)===String(staff.id)));assert.ok(!JSON.stringify(subject).includes('NewTemporary123!'));
   const moved=await send('/users/'+staff.id,admin,'PATCH',{account_version:reset.account_version,role:'employee',module:'support'});
   assert.equal(moved.module,'support');const across=await get(subjectPath,admin);assert.ok(across.events.some(e=>e.module==='support'));assert.ok(across.events.some(e=>e.module==='operations'));
+  const admins=await get('/users/directory?module=accounts',admin),allAdmins=await get('/users/directory?module=all&role=admin',admin);
+  assert.ok(admins.members.length>0);assert.ok(admins.members.every(u=>u.role==='admin'));assert.ok(admins.members.some(u=>u.last_activity_at));
+  for(const u of admins.members)assert.equal(u.last_activity_at,allAdmins.members.find(v=>String(v.id)===String(u.id)).last_activity_at);
+  await get('/users/directory?module=accounts',boss,403);await get('/users/directory?module=all',worker,403);
+  await send('/users/'+admins.members[0].id,admin,'PATCH',{account_version:admins.members[0].account_version,active:false},400);
+  db.prepare('UPDATE users SET name=? WHERE id=?').run('Literal !%_ '+String.fromCharCode(92)+' fixture',staff.id);
+  for(const term of ['!','%','_',String.fromCharCode(92)]){const literal=await get('/users/directory?module=all&q='+encodeURIComponent(term),admin);assert.ok(literal.members.some(u=>String(u.id)===String(staff.id)));assert.ok(literal.members.every(u=>u.name.includes(term)||u.email.includes(term)))}
   const filtered=await get(path+'/history?kind=archive',boss);assert.equal(filtered.total,2);assert.ok(filtered.events.every(e=>e.kind==='archive'));
   const employeeHistory=await get(path+'/history?kind=archive',worker);assert.equal(employeeHistory.total,2);assert.ok(employeeHistory.events.every(e=>e.actor_id===null&&Object.keys(e.meta).length===0));
   await get(path+'/history?from=2026-02-30',boss,400);

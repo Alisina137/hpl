@@ -153,13 +153,13 @@ app.get('/api/users/directory',async(req,res)=>{
  if(state==='inactive')clauses.push('active=0');
  if(state==='pending')clauses.push('active=1 AND must_change_password=1');
  if(role!=='all'){clauses.push('role=?');args.push(role)}
- if(q){const pattern='%'+q.toLowerCase().replace(/[\\%_]/g,ch=>'\\'+ch)+'%';clauses.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(email) LIKE ? ESCAPE '\\')");args.push(pattern,pattern)}
+ if(q){const pattern='%'+q.toLowerCase().replace(/[!%_]/g,ch=>'!'+ch)+'%';clauses.push("(LOWER(name) LIKE ? ESCAPE '!' OR LOWER(email) LIKE ? ESCAPE '!')");args.push(pattern,pattern)}
  const where=clauses.join(' AND '),size=20,total=Number((await db.prepare('SELECT count(*) count FROM users WHERE '+where).get(...args)).count);
  const page=Math.min(Math.max(1,Math.ceil(total/size)),Math.max(1,Number.parseInt(req.query.page,10)||1));
  const rows=await db.prepare('SELECT * FROM users WHERE '+where+' ORDER BY LOWER(name),id LIMIT 20 OFFSET ?').all(...args,(page-1)*size);
  let activity=new Map();
  if(rows.length){
-  const scoped=requested!=='all',ids=rows.map(u=>u.id),events=await db.prepare('SELECT actor_id,MAX(created_at) AS last_activity_at FROM audit WHERE actor_id IN ('+ids.map(()=>'?').join(',')+')'+(scoped?' AND module=?':'')+' GROUP BY actor_id').all(...ids,...(scoped?[requested]:[]));
+  const scoped=keys.includes(requested),ids=rows.map(u=>u.id),events=await db.prepare('SELECT actor_id,MAX(created_at) AS last_activity_at FROM audit WHERE actor_id IN ('+ids.map(()=>'?').join(',')+')'+(scoped?' AND module=?':'')+' GROUP BY actor_id').all(...ids,...(scoped?[requested]:[]));
   activity=new Map(events.map(e=>[String(e.actor_id),e.last_activity_at]));
  }
  res.set('Cache-Control','no-store').json({members:rows.map(u=>({...publicUser(u),last_activity_at:activity.get(String(u.id))??null})),total,page,pageSize:size});
