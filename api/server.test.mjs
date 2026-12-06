@@ -1,4 +1,5 @@
 import {parseCSV} from './importer.mjs';
+import {once} from 'node:events';
 import test from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 const dir=mkdtempSync(join(tmpdir(),'fieldops-test-'));const port=44100+Math.floor(Math.random()*1000);
 const env={...process.env,DB_PATH:join(dir,'db.sqlite'),PORT:String(port),NODE_ENV:'development',SEED_DEMO:'true',DEMO_PASSWORD:'DemoPass2026!'};
@@ -10,7 +11,11 @@ async function api(path,token,method='GET',body){if(method==='PATCH'&&/^\/users\
 async function importCsv(module,token,csv){const preview=await api('/'+module+'/import/preview',token,'POST',{csv});if(preview.status!==200)return preview;return api('/'+module+'/import',token,'POST',{csv,previewToken:preview.data.previewToken,jobId:preview.data.jobId})}
 async function login(email,field){const r=await api('/login',null,'POST',{email,password:'DemoPass2026!',field});assert.equal(r.status,200);return r.data.token}
 test('role isolation, assignment, ingestion and account shutdown',async t=>{
- t.after(()=>{child.kill();rmSync(dir,{recursive:true,force:true})});
+ t.after(async()=>{
+  // Wait for the child to exit and release SQLite handles before removing its fixture.
+  if(child.pid&&child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');child.kill();await exited}
+  rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:150});
+ });
  let ready=false;const deadline=Date.now()+30000;while(Date.now()<deadline&&child.exitCode===null&&!startupError){try{const r=await api('/health');if(r.status===200){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,100))}assert.ok(ready,'API failed to start (exit='+child.exitCode+'): '+startupError+'\n'+startupLog);
  const admin=await login('admin@demo.local'),logistics=await login('logistics@demo.local','logistics');
  assert.equal((await api('/operations/records',logistics)).status,403);
