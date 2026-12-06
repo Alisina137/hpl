@@ -34,6 +34,10 @@ function describeGroup(user,events,kind){
  if(kind==='status')return ['Status changed',events.length>1?'The record status and other information changed.':'The record status changed.'];
  if(created)return ['Record created','A new record was created.'];
  if(note)return ['Record updated','A field note was updated.'];
+ if(events[0].action==='review requested')return ['Review requested','A record is ready for review.'];
+ if(events[0].action==='review approved')return ['Review approved','A record review was approved.'];
+ if(events[0].action==='review changes requested')return ['Review changes requested','A reviewer requested changes.'];
+ if(events[0].action==='workflow comment')return ['Workflow comment','A record comment was added.'];
  if(events[0].action==='attachment added')return ['Record updated','An attachment was added.'];
  if(events[0].action==='attachment removed')return ['Record updated','An attachment was removed.'];
  return ['Record updated','Record information changed.'];

@@ -1,9 +1,11 @@
+import {collaborationMessages} from '../records/collaboration-model.js';
 export const notificationKinds=Object.freeze({assignment:'Assignment changed',status:'Status changed',record:'Record updated',dueToday:'Due today',overdue:'Overdue',upcoming:'Upcoming work'});
 export const isReminder=n=>['dueToday','overdue','upcoming'].includes(n.kind);
 export const noticeFilters=[['all','All notifications'],['unread','Unread'],['activity','Activity'],['reminders','Reminders']];
 export function visibleNotices(items,filter){return items.filter(n=>filter==='all'||filter==='unread'&&!n.read||filter==='activity'&&!isReminder(n)||filter==='reminders'&&isReminder(n))}
 export function badgeLabel(n){return n>99?'99+':n>0?String(n):''}
 export const notificationMessages=Object.freeze({
+ ...collaborationMessages,
 "New assignment":["وظیفه جدید","نوې دنده"],
 "A new record was assigned to you.":["یک سابقه جدید به شما واگذار شد.","یو نوی ریکارډ تاسو ته وسپارل شو."],
 "Record created and assigned":["سابقه ایجاد و واگذار شد","ریکارډ جوړ او وسپارل شو"],

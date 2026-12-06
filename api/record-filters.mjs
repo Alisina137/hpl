@@ -21,3 +21,10 @@ export function recordFilters(module,query,user){
  if(assignment==='assigned')where+=' AND assigned_to IS NOT NULL';
  return {where,args,filters:{q,status,assignment,archive}};
 }
+
+export function recordOrder(module,sort='recent',user){
+ if(sort==='recent')return 'updated_at DESC,id DESC';
+ if(sort==='oldest')return 'updated_at ASC,id ASC';
+ if(sort==='name')return user.role==='employee'&&privateNames(module)?'LOWER(external_key) ASC,id ASC':'LOWER(name) ASC,id ASC';
+ throw Error('Invalid record filters');
+}

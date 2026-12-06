@@ -31,7 +31,7 @@ function safeAction(action,module){
  if(text.startsWith('status: ')){const pair=text.slice(8).split(' — ')[0].split(' → ');return pair.length===2&&pair.every(v=>modules[module]?.statuses.includes(v))?'status: '+pair.join(' → '):'status changed'}
  if(text.startsWith('account '))return text.split(' — ')[0];
  for(const prefix of ['export records','import completed','import updated','import created','unassigned','assigned','archived'])if(text.startsWith(prefix))return prefix;
- return ['created','updated','restored','field note updated','attachment added','attachment removed'].includes(text)?text:'recorded activity';
+ return ['created','updated','restored','field note updated','attachment added','attachment removed','workflow comment','review requested','review approved','review changes requested'].includes(text)?text:'recorded activity';
 }
 function parseDetails(value){try{const d=JSON.parse(value);return d&&typeof d==='object'&&!Array.isArray(d)?d:{}}catch{return {}}}
 export function auditView(row,user){
