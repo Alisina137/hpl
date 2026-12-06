@@ -42,3 +42,6 @@ Manager may create employees in own department; admin can create all roles and m
 
 ## 6H — Activity and audit
 Activity timeline with server-side filters and sanitized event details; record history filters; administrator-only account subject history across workspaces. Actor summary is capped by existing API; manual ID available. Account subject history omits legacy events lacking structured accountId and scans account events before paging. No raw audit reasons, passwords, or withheld field values exposed. Requires backend deployment; no native/schema change.
+
+### 6G — PDF completion
+Native PDF generation, Android save-to-selected-folder and PDF sharing implemented; retain text sharing and existing web PDF. Android runtime 1.1.0, requires new APK; no database/API change. Native PDF acceptance (Latin/Dari/Pashto, long password, save/cancel/share, cleanup) remains pending. 6I can reuse these native document modules.

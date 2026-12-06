@@ -26,11 +26,12 @@ if(config.updates?.url&&config.updates.url!==url){
 }
 if(!eas.build?.preview){console.error('Missing preview build profile.');process.exit(1)}
 config.runtimeVersion={policy:'fingerprint'};
+config.android.runtimeVersion={policy:'appVersion'};
 config.updates={...config.updates,enabled:true,url,checkAutomatically:'ON_LOAD',fallbackToCacheTimeout:0};
 eas.build.preview={...eas.build.preview,channel:'preview',environment:'preview'};
 write(appPath,app);write(easPath,eas);
 console.log('Expo Update configuration verified and saved.');
 console.log('Project: '+(config.owner||'alisina137')+'/'+config.slug);
 console.log('Android package: '+config.android.package);
-console.log('Channel: preview | Runtime policy: fingerprint | Check: on launch');
+console.log('Channel: preview | Android runtime: appVersion (bump version on native changes); iOS: fingerprint | Check: on launch');
 console.log('Next: set the preview environment API URL, commit config and dependencies, then build a new APK.');

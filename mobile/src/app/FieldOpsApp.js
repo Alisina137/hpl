@@ -2,6 +2,7 @@ import {startTab,canNavigate,isRecordRoute,backDestination} from '../navigation/
 import {defaultServer,normalizeEndpoint} from '../features/auth/connection';
 import RoleHome,{WorkspaceDirectory} from '../features/dashboard/RoleHome';
 import TeamDirectory from '../features/team/TeamDirectory';
+import {prepareHandoverCache} from '../features/team/handover-pdf';
 import ActivityScreen from '../features/activity/ActivityScreen';
 import React,{useEffect,useState,useRef} from 'react';
 import {Alert,BackHandler,View,Pressable} from 'react-native';
@@ -52,7 +53,7 @@ export default function FieldOpsApp({lang,setLang}){
   setServer(endpoint);const data=await requestApi(endpoint,'/me','GET',undefined,session.token);
   activeToken.current=session.token;setToken(session.token);setUser(data.user);setTab(startTab(data.user.role));setWorkspaceOpen(false);setLang(language(data.user.locale));setWorkspace(data.modules[0]);setConnectionError('');setStale(false);
  }catch(e){if(e.status===401)await clearSession('Session expired');else setRestoreError(e.message||'Connection unavailable')}finally{setRestoring(false)}};
- useEffect(()=>{restore()},[]);
+ useEffect(()=>{prepareHandoverCache().catch(()=>{});restore()},[]);
  const refresh=async(key=workspace,term=searchTerm,currentPage=page)=>{if(!key||!isRecordRoute(tab,workspaceOpen))return;const id=++loadId.current,assignment=effectiveAssignment(user?.role,tab,metric||recordOptions.date,recordOptions.assignment),path=mobileRecordListPath(key,{search:term,status:filter,assignment,page:currentPage,metric,sort:recordOptions.sort,fieldValue:recordOptions.fieldValue,archive:recordOptions.archive,date:recordOptions.date});const changed=listIdentity.current!==path;if(changed){listIdentity.current=path;setRecords([]);setTotal(0);setLastLoaded(null);setStale(false)}setLoading(true);try{const [r,s]=await Promise.all([call(path),metric?Promise.resolve(null):changed&&summaryCache.current?.key===key?Promise.resolve(summaryCache.current.data):call(`/${key}/summary`).catch(()=>null)]);if(id!==loadId.current)return;const maxPage=Math.max(1,Math.ceil(r.total/20));if(currentPage>maxPage){setPage(maxPage);return}setRecords(r.records);if(s)summaryCache.current={key,data:s};setSummary(s);setTotal(r.total);setError('');setStale(false);setLastLoaded(Date.now())}catch(e){if(id===loadId.current){setError(e.message);setStale(true)}}finally{if(id===loadId.current)setLoading(false)}};
  useEffect(()=>{if(token&&workspace&&!user?.must_change_password)refresh();return()=>{loadId.current++}},[token,workspace,user?.must_change_password,tab,workspaceOpen,filter,metric,page,searchTerm,recordOptions]);
  const switchTab=next=>{if(!canNavigate(user?.role,next)||next===tab&&!(next==='workspaces'&&workspaceOpen))return;loadId.current++;detailId.current++;setWorkspaceOpen(false);setOpening(null);setLoading(isRecordRoute(next,false));setTab(next);setPage(1);setFilter('');setMetric('');setRecordOptions(defaultRecordOptions);listIdentity.current='';summaryCache.current=null;setSearch('');setSearchTerm('');setStale(false);setLastLoaded(null);setSelected(null);setManagement(null);setRecords([]);setSummary(null);setError('');setTotal(0)};
