@@ -11,7 +11,8 @@ import {runtimePrivilegeAudit,retentionInventory} from './data-governance.mjs';
 import {getMaintenance} from './maintenance.mjs';
 import {getReleaseReadiness} from './release-readiness.mjs';
 import {getOrganization,saveOrganization,setOnboarding,listFeedback,submitFeedback,reviewFeedback,missingPilotSchema} from './organization.mjs';
-import {createMonitoring,createReadiness,safeErrorCode,isDatabaseUnavailable} from './monitoring.mjs';
+import {createMonitoring,createReadiness,safeErrorCode} from './monitoring.mjs';
+import {apiErrorHandler} from './api-errors.mjs';
 import bcrypt from 'bcryptjs';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {db} from './db.mjs';
@@ -291,8 +292,7 @@ async function workspaceSummary(module,user){
 }
 app.get('/api/overview',async(req,res)=>{
  if(req.user.role!=='admin')return fail(res,403,'Admin access required');
- const summaries=await Promise.all(keys.map(async key=>[key,await workspaceSummary(key,req.user)]));
- res.json(Object.fromEntries(summaries));
+ return dashboardResponse(req,res,async()=>{const summaries=[];for(const key of keys)summaries.push([key,await workspaceSummary(key,req.user)]);return Object.fromEntries(summaries)});
 });
 const auditFrom=' FROM audit JOIN users ON users.id=audit.actor_id LEFT JOIN records ON records.id=audit.record_id AND records.module=audit.module';
 const auditSelect='SELECT audit.*,users.name AS actor,records.external_key AS external_key,'+kindSQL+' AS kind';
@@ -438,12 +438,11 @@ app.get('/api/:module/dashboard-records',async(req,res)=>{
 });
 
 app.get('/api/:module/activity',async(req,res)=>activity(req,res,req.params.module));
-app.get('/api/:module/summary',async(req,res)=>res.json(await workspaceSummary(req.params.module,req.user)));
+app.get('/api/:module/summary',async(req,res)=>dashboardResponse(req,res,()=>workspaceSummary(req.params.module,req.user)));
 // Mobile-only extended search/filter/sort. Existing web endpoints remain unchanged.
 app.get('/api/:module/mobile-calendar',async(req,res)=>{
  const module=req.params.module;let q;try{q=calendarQuery(module,req.query,req.user)}catch(e){return fail(res,e.httpStatus||400,e.message)}
- const rows=await db.prepare('SELECT status,payload,assigned_to,archived_at FROM records WHERE '+q.where).all(...q.args);
- res.set('Cache-Control','no-store').json(monthSchedule(module,rows,q.month,kabulDay()));
+ return dashboardResponse(req,res,async()=>{const rows=await db.prepare('SELECT status,payload,assigned_to,archived_at FROM records WHERE '+q.where).all(...q.args);res.set('Cache-Control','no-store');return monthSchedule(module,rows,q.month,kabulDay())});
 });
 
 app.get('/api/:module/mobile-records',async(req,res)=>{
@@ -752,7 +751,7 @@ app.get('/api/:module/export',async(req,res)=>{
  const date=new Date().toISOString().slice(0,10);
  res.set('Cache-Control','no-store').set('X-Export-Count',String(records.length)).set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+module+'-'+format+'-'+date+'.csv"').send(csv);
 });
-app.use((err,_req,res,_next)=>{if(err.type==='entity.too.large')return fail(res,413,'Request is too large');if(err.type==='entity.parse.failed')return fail(res,400,'Invalid JSON request');if(err.type==='encoding.unsupported'||err.type==='charset.unsupported')return fail(res,415,'Unsupported request encoding');if(res.headersSent){res.destroy();return}const unavailable=isDatabaseUnavailable(err);monitoring.event('api_error',{requestId:_req.requestId,code:safeErrorCode(err),status:unavailable?503:500});res.status(unavailable?503:500).json({error:unavailable?'Service temporarily unavailable':'Unexpected server error',requestId:_req.requestId})});
+app.use(apiErrorHandler(monitoring));
 if(process.env.NODE_ENV!=='test'){
  const server=app.listen(Number(process.env.PORT||4000),'0.0.0.0',()=>monitoring.event('service_started',{revision:revision()}));
  const worker=startPushWorker(db,lockAccounts,monitoring);

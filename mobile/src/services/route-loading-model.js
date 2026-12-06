@@ -1,5 +1,6 @@
 export function needsWorkspaceSummary(tab,metric,options){return tab!=='mine'&&!metric&&!options.assigneeId&&options.archive==='active'}
-export const isAccessFailure=status=>[401,403,404].includes(status);
+import {isAccessFailure} from './request-state.js';
+export {isAccessFailure} from './request-state.js';
 export function remoteSnapshot(state,path,revision,retain=true){
  if(state.path!==path)return {path,revision,data:null,error:'',loading:true};
  if(Object.is(state.revision,revision))return state;
