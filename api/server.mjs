@@ -1,3 +1,5 @@
+import {notificationFeed,markNotices,validPushToken,pushEnabled} from './mobile-notifications.mjs';
+import {startPushWorker} from './mobile-push.mjs';
 import {kabulDay,classify,dashboardSummary,dashboardFilters} from './mobile-dashboard.mjs';
 import {retentionDays,reportExpired} from './retention.mjs';
 import {apiSecurity,originAllowlist,authLimiters} from './security.mjs';
@@ -311,6 +313,20 @@ app.get('/api/mobile-dashboard',async(req,res)=>{
   return {day,counts,staff:{active:staff.filter(u=>u.active&&u.role!=='admin').length,employees:staff.filter(u=>u.active&&u.role==='employee').length,administrators:staff.filter(u=>u.active&&u.role==='admin').length},departments};
  });
 });
+// Notification routes before /api/:module scope. All operations revalidate the live session.
+const noticeResponse=(req,res,work)=>dashboardResponse(req,res,async()=>{res.set('Cache-Control','no-store');return work()});
+app.get('/api/me/notifications',async(req,res)=>noticeResponse(req,res,async()=>{const feed=await notificationFeed(db,req.user);const device=await db.prepare('SELECT push_token FROM mobile_push_devices WHERE session_hash=?').get(hash(req.token));return {...feed,pushAvailable:pushEnabled(),pushRegistered:!!device}}));
+app.post('/api/me/notifications/read',async(req,res)=>noticeResponse(req,res,async()=>{const feed=await markNotices(db,req.user,req.body?.keys);const device=await db.prepare('SELECT push_token FROM mobile_push_devices WHERE session_hash=?').get(hash(req.token));return {...feed,pushAvailable:pushEnabled(),pushRegistered:!!device}}));
+app.post('/api/me/push',async(req,res)=>noticeResponse(req,res,async()=>{
+ if(!pushEnabled())throw accountError(503,'Push notifications are not configured');
+ const token=req.body?.token;if(!validPushToken(token))throw accountError(400,'Invalid push token');
+ const session=hash(req.token),feed=await notificationFeed(db,req.user);
+ await db.prepare('DELETE FROM mobile_push_devices WHERE session_hash=? OR push_token=?').run(session,token);
+ await db.prepare('INSERT INTO mobile_push_devices(push_token,session_hash,seen_keys,checked_at) VALUES(?,?,?,?)').run(token,session,JSON.stringify(feed.items.map(n=>n.key)),Date.now());
+ return {registered:true};
+}));
+app.delete('/api/me/push',async(req,res)=>noticeResponse(req,res,async()=>{await db.prepare('DELETE FROM mobile_push_devices WHERE session_hash=?').run(hash(req.token));return {registered:false}}));
+
 app.use('/api/:module',scope);
 app.get('/api/:module/dashboard',async(req,res)=>dashboardResponse(req,res,async()=>{
  const module=req.params.module,day=kabulDay(),staff=req.user.role==='employee'?null:await db.prepare('SELECT id,name,role,module,active FROM users WHERE module=?').all(module);
@@ -642,5 +658,5 @@ app.get('/api/:module/export',async(req,res)=>{
  res.set('Cache-Control','no-store').set('X-Export-Count',String(records.length)).set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+module+'-'+format+'-'+date+'.csv"').send(csv);
 });
 app.use((err,_req,res,_next)=>{if(err.type==='entity.too.large')return fail(res,413,'Request is too large');if(err.type==='entity.parse.failed')return fail(res,400,'Invalid JSON request');console.error('API error',String(err.code||err.name||'unknown').replace(/[^A-Za-z0-9_-]/g,'').slice(0,60));if(!res.headersSent)fail(res,500,'Unexpected server error');else _next(err)});
-if(process.env.NODE_ENV!=='test')app.listen(Number(process.env.PORT||4000),'0.0.0.0',()=>console.log('API listening on port '+(process.env.PORT||4000)));
+if(process.env.NODE_ENV!=='test'){app.listen(Number(process.env.PORT||4000),'0.0.0.0',()=>console.log('API listening on port '+(process.env.PORT||4000)));startPushWorker(db,lockAccounts)}
 export default app;

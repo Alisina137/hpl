@@ -48,3 +48,6 @@ Native PDF generation, Android save-to-selected-folder and PDF sharing implement
 
 ## 6I — CSV transfers and document sharing
 Native CSV selection and template saving; server preview/confirm, idempotent replay, row reports, import history, export preview/filters/history, authenticated file save/share. Manager/admin scope only. 1.2.0 Android runtime due to document picker. Existing backend unchanged; device acceptance pending. No attachments or cloud storage yet.
+
+## 6J — Notifications and reminders
+Scoped in-app feed, unread/read controls, real date reminders, activity alerts, optional generic remote push. Requires PostgreSQL migration 009; server worker disabled by default until Expo access token and push flag configured. Android FCM project file and EAS credentials required before remote delivery test. Native runtime 1.3.0. Feed bounded to 100 current notices, not full audit history; in-app authoritative.
