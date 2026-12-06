@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import PilotPanel,{pilotText} from './PilotPanel';
 import ReleaseReadiness,{releaseText} from './ReleaseReadiness';
+import MaintenancePanel,{maintenanceText} from './MaintenancePanel';
 import {View,ScrollView,Pressable,StyleSheet,Alert,RefreshControl} from 'react-native';
 import {Text} from '../../../typography';
 import PasswordField from '../../../PasswordField';
@@ -17,7 +18,7 @@ function Section({title,subtitle,icon,open,onToggle,rtl,disabled,children}){
 function Info({label,value,ltr=false}){return <View style={styles.info}><Text style={styles.label}>{label}</Text><Text selectable ltr={ltr} style={styles.value}>{value??'—'}</Text></View>}
 export default function ProfileSettings({user,lang,workspaceLabel,call,onUser,logout,signingOut=false,switchTab,revision=0,connectionError}){
  const [locale,setLocale]=useState(lang),[current,setCurrent]=useState(''),[next,setNext]=useState(''),[confirm,setConfirm]=useState('');
- const [open,setOpen]=useState({details:false,language:false,password:false,sessions:false,pilot:false,release:false}),[security,setSecurity]=useState(null),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[securityError,setSecurityError]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState('');
+ const [open,setOpen]=useState({details:false,language:false,password:false,sessions:false,pilot:false,release:false,maintenance:false}),[security,setSecurity]=useState(null),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[securityError,setSecurityError]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState('');
  const alive=useRef(false),request=useRef(0),lock=useRef(false),lastRevision=useRef(revision),callRef=useRef(call),userRef=useRef(onUser);callRef.current=call;userRef.current=onUser;
  const tt=k=>profileText(lang,k,tr),rtl=isRTL(lang),blocked=!!busy||signingOut||refreshing,dirty=!!(current||next||confirm);
  const resetPassword=()=>{setCurrent('');setNext('');setConfirm('')};
@@ -53,6 +54,7 @@ export default function ProfileSettings({user,lang,workspaceLabel,call,onUser,lo
  {section('sessions','Signed-in sessions',loading&&!security?tt('Loading sessions'):securityError?tt('Session information unavailable'):security?formatNumber(lang,security.otherSessions)+' · '+tt('Other sessions'):tt('Session information unavailable'),'activity',<>{loading&&!security?<SessionSkeleton lang={lang}/>:null}{securityError?<Text accessibilityRole="alert" style={styles.hint}>{localizedMessage(lang,securityError)}</Text>:null}{security?<><Info label={tt('Other sessions')} value={formatNumber(lang,security.otherSessions)}/><Info label={tt('Current session expires')} value={formatKabul(lang,security.sessionExpiresAt)}/>{securityError?<Text style={styles.hint}>{tt('Showing last loaded session information')}</Text>:security.otherSessions===0?<Text style={styles.hint}>{tt('No other active sessions')}</Text>:null}{action('Sign out other sessions',revoke,'revoke',loading||!!securityError||!!connectionError||!security.otherSessions,true)}</>:null}{action('Retry session information',()=>refresh(),'',loading,true)}</>)}
  <Section title={pilotText(lang,'Organization and pilot')} icon="workspaces" open={open.pilot} rtl={rtl} disabled={blocked} onToggle={()=>toggle('pilot')}>{open.pilot&&<PilotPanel {...{lang,user,call,connectionError}}/>}</Section>
  {user.role==='admin'&&<Section title={releaseText(lang,'Release readiness')} icon="activity" open={open.release} rtl={rtl} disabled={blocked} onToggle={()=>toggle('release')}>{open.release&&<ReleaseReadiness {...{lang,call,connectionError}}/>}</Section>}
+ {user.role==='admin'&&<Section title={maintenanceText(lang,'Maintenance')} icon="activity" open={open.maintenance} rtl={rtl} disabled={blocked} onToggle={()=>toggle('maintenance')}>{open.maintenance&&<MaintenancePanel {...{lang,call,connectionError}}/>}</Section>}
  </View>
  {action('Refresh profile',()=>{setError('');setNotice('');refresh(true)},'',loading,true)}
  <Pressable accessibilityRole="button" accessibilityLabel={tt('Sign out')} accessibilityState={{disabled:blocked,busy:signingOut}} disabled={blocked} onPress={signout} style={({pressed})=>[styles.signout,pressed&&styles.pressed]}><Text style={styles.signoutText}>{tt('Sign out')}</Text></Pressable>

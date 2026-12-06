@@ -1,6 +1,13 @@
 name: Maintenance dependency audit
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'package-lock.json'
+      - 'mobile/package-lock.json'
+      - 'scripts/dependency-audit.mjs'
+      - '.github/workflows/maintenance-audit.yml'
   schedule:
     - cron: '17 4 * * 1'
 permissions:
