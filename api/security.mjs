@@ -30,7 +30,7 @@ export function originAllowlist(env=process.env){
 export function apiSecurity(allowed){return (req,res,next)=>{
  res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'});res.vary('Origin');
  const origin=req.get('Origin');
- if(origin){if(!allowed.has(origin))return res.status(403).json({error:'Origin not allowed'});res.set({'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Expose-Headers':'X-Export-Count, Content-Disposition, Retry-After','Access-Control-Max-Age':'600'})}
+ if(origin){if(!allowed.has(origin))return res.status(403).json({error:'Origin not allowed'});res.set({'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET,POST,PATCH,DELETE,OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Expose-Headers':'X-Export-Count, Content-Disposition, Retry-After, X-Request-ID','Access-Control-Max-Age':'600'})}
  if(req.method==='OPTIONS')return res.status(204).end();next();
 }}
 export function authLimiters({clock=Date.now}={}){

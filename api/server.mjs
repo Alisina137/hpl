@@ -5,6 +5,7 @@ import {kabulDay,classify,dashboardSummary,dashboardFilters} from './mobile-dash
 import {retentionDays,reportExpired} from './retention.mjs';
 import {apiSecurity,originAllowlist,authLimiters,passwordWithinBcryptLimit,validPassword,createLimiter} from './security.mjs';
 import express from 'express';
+import {createMonitoring,createReadiness,safeErrorCode,isDatabaseUnavailable} from './monitoring.mjs';
 import bcrypt from 'bcryptjs';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {db} from './db.mjs';
@@ -18,7 +19,12 @@ import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs
 import {auditKinds,kindSQL,diff,recordChanges,accountChanges,appendAudit,auditView,auditDate,accountSubjectMatches} from './audit.mjs';
 const app=express();app.disable('x-powered-by');
 const proxyHops=process.env.TRUST_PROXY_HOPS||'0';if(!/^[01]$/.test(proxyHops))throw Error('TRUST_PROXY_HOPS must be 0 or 1');app.set('trust proxy',Number(proxyHops));
+const monitoring=createMonitoring();
+app.use(monitoring.request);
 app.use('/api',apiSecurity(originAllowlist()));
+const readiness=createReadiness(async()=>{await db.prepare('SELECT id FROM users LIMIT 1').get()});
+const revision=()=>{const value=process.env.RENDER_GIT_COMMIT||process.env.SOURCE_COMMIT||'local';return /^[a-f0-9]{7,64}$/.test(value)?value:'local'};
+app.use('/api',(req,res,next)=>monitoring.isDraining()?res.status(503).json({error:'Service temporarily unavailable',requestId:req.requestId}):next());
 const reportDays=retentionDays();
 const limits=authLimiters(),dummyHash=bcrypt.hashSync(randomBytes(24).toString('hex'),12);
 const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'}),attachmentJson=express.json({limit:'3mb',inflate:false});
@@ -96,7 +102,8 @@ function scope(req,res,next){
  if(!Object.hasOwn(modules,req.params.module))return fail(res,404,'Unknown workspace');
  if(req.user.role!=='admin'&&req.user.module!==req.params.module)return fail(res,403,'Workspace access denied');next();
 }
-app.get('/api/health',async(_req,res)=>res.json({ok:true,revision:process.env.RENDER_GIT_COMMIT||process.env.SOURCE_COMMIT||'local'}));
+app.get('/api/live',(_req,res)=>res.json({ok:true,revision:revision()}));
+app.get('/api/health',async(_req,res)=>{const state=await readiness();res.status(state.ok?200:503).json({ok:state.ok,revision:revision()})});
 app.use('/api',auth);
 app.get('/api/me',(req,res)=>res.json({user:publicUser(req.user),modules:req.user.role==='admin'?keys:[req.user.module]}));
 app.post('/api/logout',async(req,res)=>{await db.transaction(async()=>{await lockAccounts();await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.token))});res.json({ok:true})});
@@ -133,6 +140,7 @@ app.patch('/api/me/locale',async(req,res)=>{
  }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 });
 app.use('/api',(req,res,next)=>req.user.must_change_password?fail(res,403,'Change your temporary password to continue'):next());
+app.get('/api/admin/diagnostics',async(req,res)=>{if(req.user.role!=='admin')return fail(res,403,'Admin access required');try{await verifySession(req)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}const state=await readiness();res.json({revision:revision(),database:{ready:state.ok,checkedAt:new Date(state.checkedAt).toISOString()},...monitoring.snapshot()})});
 app.get('/api/modules',(req,res)=>res.json(Object.fromEntries(Object.entries(modules).filter(([k])=>req.user.role==='admin'||req.user.module===k))));
 app.get('/api/me/security',async(req,res)=>{
  const sessions=await db.prepare('SELECT count(*) count FROM sessions WHERE user_id=? AND expires_at>? AND token_hash<>?').get(req.user.id,Date.now(),hash(req.token));
@@ -711,6 +719,17 @@ app.get('/api/:module/export',async(req,res)=>{
  const date=new Date().toISOString().slice(0,10);
  res.set('Cache-Control','no-store').set('X-Export-Count',String(records.length)).set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+module+'-'+format+'-'+date+'.csv"').send(csv);
 });
-app.use((err,_req,res,_next)=>{if(err.type==='entity.too.large')return fail(res,413,'Request is too large');if(err.type==='entity.parse.failed')return fail(res,400,'Invalid JSON request');if(err.type==='encoding.unsupported'||err.type==='charset.unsupported')return fail(res,415,'Unsupported request encoding');console.error('API error',String(err.code||err.name||'unknown').replace(/[^A-Za-z0-9_-]/g,'').slice(0,60));if(!res.headersSent)fail(res,500,'Unexpected server error');else _next(err)});
-if(process.env.NODE_ENV!=='test'){app.listen(Number(process.env.PORT||4000),'0.0.0.0',()=>console.log('API listening on port '+(process.env.PORT||4000)));startPushWorker(db,lockAccounts)}
+app.use((err,_req,res,_next)=>{if(err.type==='entity.too.large')return fail(res,413,'Request is too large');if(err.type==='entity.parse.failed')return fail(res,400,'Invalid JSON request');if(err.type==='encoding.unsupported'||err.type==='charset.unsupported')return fail(res,415,'Unsupported request encoding');if(res.headersSent){res.destroy();return}const unavailable=isDatabaseUnavailable(err);monitoring.event('api_error',{requestId:_req.requestId,code:safeErrorCode(err),status:unavailable?503:500});res.status(unavailable?503:500).json({error:unavailable?'Service temporarily unavailable':'Unexpected server error',requestId:_req.requestId})});
+if(process.env.NODE_ENV!=='test'){
+ const server=app.listen(Number(process.env.PORT||4000),'0.0.0.0',()=>monitoring.event('service_started',{revision:revision()}));
+ const worker=startPushWorker(db,lockAccounts,monitoring);
+ let stopping=false;
+ async function shutdown(signal){
+  if(stopping)return;stopping=true;monitoring.setDraining();monitoring.event('service_draining',{signal});
+  const force=setTimeout(()=>{monitoring.event('shutdown_timeout');server.closeAllConnections();process.exit(1)},25000);force.unref();
+  try{await Promise.all([new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve())),worker?.stop()]);await db.close();monitoring.event('service_stopped');clearTimeout(force);process.exitCode=0}
+  catch(error){monitoring.event('shutdown_failed',{code:safeErrorCode(error)});process.exit(1)}
+ }
+ process.once('SIGTERM',()=>shutdown('SIGTERM'));process.once('SIGINT',()=>shutdown('SIGINT'));
+}
 export default app;

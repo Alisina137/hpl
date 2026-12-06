@@ -236,3 +236,6 @@
 
 ### Phase 8D — Attachment privacy and protection
 - Read-only Neon storage audit: 0 files/bytes. Auth/scope before large upload JSON parsing, bounded rate limits and image/PDF structural checks, checksum/size/type verification on download, mobile preview/share lifecycle guards and staged size validation. No live data, schema, plan, native dependency changes. See docs/PHASE-8D-ATTACHMENT-SECURITY.md; physical and malware-scanning gates remain open.
+
+### Phase 8E — Monitoring, error reporting and reliability
+- Previous Phase 8D CI90 passed; Render logs confirmed earlier regex startup failure corrected by final 8D deploy. DB-aware cached readiness (/api/health), lightweight liveness (/api/live), request IDs, bounded structured anomaly logs, admin-only process-local diagnostics, push cycle aggregates, DB statement/idle timeouts, rollback connection discard and graceful shutdown. Local health command and tests. No paid monitoring, live data writes, migration or native dependencies. Mobile HTTP retains request ID; OTA optional after verification. See docs/PHASE-8E-OPERATIONS.md.

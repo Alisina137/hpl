@@ -19,7 +19,8 @@
     "db:restore-local": "node scripts/sqlite-backup.mjs restore",
     "db:audit": "node scripts/postgres-audit.mjs",
     "db:backup-postgres": "node scripts/postgres-backup.mjs backup",
-    "db:verify-postgres-backup": "node scripts/postgres-backup.mjs verify"
+    "db:verify-postgres-backup": "node scripts/postgres-backup.mjs verify",
+    "ops:health": "node scripts/check-health.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

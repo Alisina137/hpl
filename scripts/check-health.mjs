@@ -1,0 +1,3 @@
+const url='https://hpl-review.onrender.com/api/health';
+const start=performance.now();
+try{const response=await fetch(url,{signal:AbortSignal.timeout(90000),headers:{Accept:'application/json'}});const data=await response.json();const result={ok:response.ok&&data.ok===true,status:response.status,revision:typeof data.revision==='string'&&/^(?:[a-f0-9]{7,64}|local)$/.test(data.revision)?data.revision:'unknown',elapsedMs:Math.round(performance.now()-start),requestId:response.headers.get('X-Request-ID')};console.log(JSON.stringify(result,null,2));if(!result.ok)process.exitCode=1}catch{console.error('Health check failed or timed out; inspect Render deployment and logs');process.exitCode=1}

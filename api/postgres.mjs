@@ -19,7 +19,7 @@ export async function createPostgresDb(url){
  }else{
   ({Pool}=await import('pg'));
  }
- const pool=url.startsWith('pg-mem://')?new Pool():new Pool({connectionString:url,max:5,connectionTimeoutMillis:10000});
+ const pool=url.startsWith('pg-mem://')?new Pool():new Pool({connectionString:url,max:5,connectionTimeoutMillis:10000,idleTimeoutMillis:30000,statement_timeout:30000});
  if(!url.startsWith('pg-mem://'))pool.on('error',err=>console.error('Database idle connection error',String(err.code||'unknown').replace(/[^A-Za-z0-9_-]/g,'')));
  const query=(sql,args)=>{
   // pg-mem does not implement SQL's ESCAPE clause; PostgreSQL uses the original SQL.
@@ -42,14 +42,14 @@ export async function createPostgresDb(url){
   },
   async exec(sql){await query(sql,[])},
   async transaction(work){
-   const client=await pool.connect();
+   const client=await pool.connect();let discard=false;
    try{
     await client.query('BEGIN');
     const value=await scope.run(client,work);
     await client.query('COMMIT');
     return value;
-   }catch(error){await client.query('ROLLBACK');throw error}
-   finally{client.release()}
+   }catch(error){try{await client.query('ROLLBACK')}catch{discard=true}throw error}
+   finally{client.release(discard)}
   },
   close(){return pool.end()}
  };
