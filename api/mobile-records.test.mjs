@@ -4,6 +4,8 @@ import {recordLayouts,cardFields,assignmentChoices,effectiveAssignment,matchesRe
 import {mobileRecordQuery,filterMobileRows} from './mobile-records.mjs';
 import {mobileRecordListPath} from '../mobile/src/services/api.js';
 import {tr} from '../mobile/localization.js';
+import {myWorkDefaultMetric,myWorkTabs,myWorkExtraQueues,myWorkSelection,myWorkFilterCount,compactWorkFields,myWorkMessages,myWorkText} from '../mobile/src/features/records/my-work-model.js';
+import {defaultRecordOptions} from '../mobile/src/features/records/model.js';
 test('department card and search fields are explicit and cover all five modules',()=>{
  assert.equal(Object.keys(recordLayouts).length,5);
  assert.deepEqual(cardFields('logistics',{origin:'Kabul',destination:'Herat',contact:'hidden',driver:''}),[['origin','Kabul'],['destination','Herat']]);
@@ -25,3 +27,5 @@ test('mobile record query validates filters, uses fixed sort SQL and preserves r
  assert.equal(filterMobileRows('operations',[{status:'Assigned',payload:{planned_date:'2026-12-01'}},{status:'Completed',payload:{planned_date:'2026-12-01'}}],q,'2026-12-06').length,1);
  assert.match(mobileRecordListPath('operations',{search:'A&B',fieldValue:'High',sort:'name'}),/q=A%26B/);
 });
+
+test('employee work queues and compact cards preserve assigned scope and all modules',()=>{const user={role:'employee',id:7,module:'operations'};assert.equal(myWorkDefaultMetric,'outstanding');for(const [key] of myWorkTabs){const q=mobileRecordQuery('operations',{metric:key,assignment:'mine'},user);assert.equal(q.filters.assignment,'mine')}assert.equal(myWorkSelection('outstanding','',defaultRecordOptions),'outstanding');assert.equal(myWorkSelection('all','', {...defaultRecordOptions,date:'2026-12-06'}),'schedule');assert.equal(myWorkSelection('dueToday','',defaultRecordOptions),'custom');assert.equal(myWorkSelection('all','Assigned',defaultRecordOptions),'custom');assert.equal(myWorkFilterCount('outstanding','',defaultRecordOptions),0);assert.ok(myWorkFilterCount('all','Assigned',defaultRecordOptions)>0);assert.equal(myWorkExtraQueues('inventory').some(([k])=>k==='dueToday'),false);assert.deepEqual(compactWorkFields('operations',{location:'Kabul',planned_date:'2026-12-06',priority:'High'}),[['planned_date','2026-12-06'],['location','Kabul']]);assert.equal(compactWorkFields('logistics',{origin:'A',destination:'B',expected_date:'2026-12-06'}).length,2);for(const k of Object.keys(myWorkMessages))for(const lang of ['fa','ps'])assert.notEqual(myWorkText(lang,k,tr),k)});
