@@ -1,3 +1,4 @@
+import {requestCsv} from '../mobile/src/services/api.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classify,kabulDay,dashboardSummary} from './mobile-dashboard.mjs';
@@ -96,6 +97,17 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   const filtered=await get(path+'/history?kind=archive',boss);assert.equal(filtered.total,2);assert.ok(filtered.events.every(e=>e.kind==='archive'));
   const employeeHistory=await get(path+'/history?kind=archive',worker);assert.equal(employeeHistory.total,2);assert.ok(employeeHistory.events.every(e=>e.actor_id===null&&Object.keys(e.meta).length===0));
   await get(path+'/history?from=2026-02-30',boss,400);
+  const transferCsv='external_key,name,location,description,status\nCSV-6I,CSV fixture,Kabul,Mobile CSV test,Open\nCSV-BAD,Invalid,,Missing location,Open\n';
+  await send('/operations/import/preview',worker,'POST',{csv:transferCsv},403);
+  const preview=await send('/operations/import/preview',boss,'POST',{csv:transferCsv});assert.equal(preview.counts.inserted,1);assert.equal(preview.counts.rejected,1);
+  const body={csv:transferCsv,sourceName:'fixture.csv',previewToken:preview.previewToken,jobId:preview.jobId};
+  const imported=await send('/operations/import',boss,'POST',body);assert.equal(imported.inserted,1);assert.equal(imported.rejected,1);
+  const replay=await send('/operations/import',boss,'POST',body);assert.equal(replay.id,imported.id);assert.equal(replay.replayed,true);
+  const previewExport=await get('/operations/export/preview?q=CSV-6I&format=import&bom=1',boss);assert.equal(previewExport.total,1);
+  const csvFile=await requestCsv(base.replace(/\/api$/,''),'/operations/export?q=CSV-6I&format=import&bom=1',boss);assert.equal(csvFile.count,'1');assert.ok(csvFile.csv.startsWith('\uFEFF'));assert.ok(csvFile.csv.includes('CSV-6I'));assert.ok(!csvFile.csv.includes('CSV-BAD'));
+  const reportFile=await requestCsv(base.replace(/\/api$/,''),'/operations/import/history/'+imported.id+'/report',boss);assert.ok(reportFile.csv.includes('rejected'));assert.ok(reportFile.csv.startsWith('\uFEFF'));
+  await assert.rejects(()=>requestCsv(base.replace(/\/api$/,''),'/operations/export',worker),e=>e.status===403);
+  await assert.rejects(()=>requestCsv(base.replace(/\/api$/,''),'/support/export',boss),e=>e.status===403);
   await get('/mobile-dashboard',worker,403);await get('/support/dashboard',boss,403);await get('/operations/dashboard-records?metric=invalid',admin,400);
  }finally{if(server){server.closeAllConnections();await new Promise(r=>server.close(r))}db?.close();rmSync(dir,{recursive:true,force:true})}
 });
