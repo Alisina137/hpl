@@ -12,7 +12,7 @@ const dir=mkdtempSync(join(tmpdir(),'fieldops-release-ui-')),children=[];
 let browser;
 async function port(){const s=createServer();s.listen(0,'127.0.0.1');await once(s,'listening');const p=s.address().port;await new Promise(r=>s.close(r));return p}
 const apiPort=await port(),webPort=await port(),base='http://127.0.0.1:'+apiPort+'/api',origin='http://127.0.0.1:'+webPort;
-const env={...process.env,NODE_ENV:'development',SEED_DEMO:'true',DEMO_PASSWORD:'DemoPass2026!',DB_PATH:join(dir,'fixture.sqlite'),PORT:String(apiPort),FIELDOPS_API_PROXY:'http://127.0.0.1:'+apiPort,FIELDOPS_ALLOWED_ORIGINS:origin,VITE_API_URL:'',FIELDOPS_REPORT_RETENTION_DAYS:'0',SOURCE_COMMIT:'isolated-release-test'};
+const env={...process.env,NODE_ENV:'development',SEED_DEMO:'true',DEMO_PASSWORD:'DemoPass2026!',DB_PATH:join(dir,'fixture.sqlite'),PORT:String(apiPort),FIELDOPS_API_PROXY:'http://127.0.0.1:'+apiPort,FIELDOPS_ALLOWED_ORIGINS:origin,VITE_API_URL:'',FIELDOPS_REPORT_RETENTION_DAYS:'0',SOURCE_COMMIT:'abcdef0123456789abcdef0123456789abcdef01'};
 delete env.DATABASE_URL;delete env.FIELDOPS_REAL_PG_TEST_URL;
 let logs='';
 function start(args){const child=spawn(process.execPath,args,{env,stdio:['ignore','pipe','pipe']});children.push(child);for(const stream of [child.stdout,child.stderr])stream.on('data',x=>{logs=(logs+x).slice(-5000)});return child}
@@ -24,9 +24,9 @@ async function request(path,token,method='GET',body,expected=200){
 }
 try{
  const api=start(['api/server.mjs']);await ready(base+'/health',api);
- assert.equal((await request('/health')).revision,'isolated-release-test');
+ assert.equal((await request('/health')).revision,'abcdef0123456789abcdef0123456789abcdef01');
  const web=start(['node_modules/vite/bin/vite.js','--config','web/vite.config.js','--port',String(webPort),'--strictPort']);await ready(origin,web);
- assert.equal((await (await fetch(origin+'/api/health')).json()).revision,'isolated-release-test');
+ assert.equal((await (await fetch(origin+'/api/health')).json()).revision,'abcdef0123456789abcdef0123456789abcdef01');
  const password='DemoPass2026!',temp='Fixture-Temporary-2026!',permanent='Fixture-Permanent-2026!';
  const admin=(await request('/login',null,'POST',{email:'admin@demo.local',password})).token;
  const manager=await request('/users',admin,'POST',{name:'Release Fixture Manager',email:'release-manager@example.test',password:temp,role:'manager',module:'operations'},201);
