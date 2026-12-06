@@ -6,5 +6,6 @@ export const bottomNavLayout=Object.freeze({verticalPadding:4,itemMinHeight:48,i
 export function responsiveBottomNav(width,tabCount,fontScale=1){
  const w=Number.isFinite(width)&&width>0?width:360,n=Number.isInteger(tabCount)&&tabCount>0?tabCount:5,s=Number.isFinite(fontScale)&&fontScale>0?fontScale:1;
  const slot=Math.max(0,(w-16-2*(n-1))/n),indicatorWidth=Math.min(bottomNavLayout.indicatorWidth,Math.max(24,Math.floor(slot-4)));
- return {...bottomNavLayout,indicatorWidth,itemMinHeight:s>1.3?Math.max(bottomNavLayout.itemMinHeight,Math.ceil(bottomNavLayout.indicatorHeight+bottomNavLayout.itemGap+2*bottomNavLayout.labelLineHeight*s)):bottomNavLayout.itemMinHeight};
+ const wrapped=slot<60||s>1.3;
+ return {...bottomNavLayout,indicatorWidth,itemMinHeight:wrapped?Math.max(bottomNavLayout.itemMinHeight,Math.ceil(bottomNavLayout.indicatorHeight+bottomNavLayout.itemGap+2*bottomNavLayout.labelLineHeight*s)):bottomNavLayout.itemMinHeight};
 }

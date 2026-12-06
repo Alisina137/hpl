@@ -141,3 +141,19 @@ button.primary,button.secondary,.pagination button,.modalhead button,.profile-tr
 @media(prefers-reduced-motion:reduce){.app-reveal-content,.app-reveal-screen,.app-reveal-table{animation:none}}
 
 .connection-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border:1px solid #e7c69e;background:#fff6e8;color:#79451d;border-radius:9px;margin-bottom:14px;font-size:14px}.connection-banner small{display:block;margin-top:6px;font-size:12px}.list-failure{margin:14px}.connection-lost{color:#9c4a26}.session-recovery{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;gap:12px;text-align:center}.session-recovery p{max-width:440px}
+
+/* Group C: operational design tokens and responsive refinements. Keep existing brand and locale fonts. */
+:root{--ui-surface:#fff;--ui-border:#dce8e3;--ui-text:#173a38;--ui-muted:#526e65;--ui-primary:#175e51;--ui-focus:#1b8070;--ui-space-1:4px;--ui-space-2:8px;--ui-space-3:12px;--ui-space-4:16px;--ui-space-5:20px;--ui-space-6:24px;--ui-card-radius:14px;--ui-input-radius:10px;--ui-control:44px}
+.panel,.stat,.department-card{border-radius:var(--ui-card-radius);border-color:var(--ui-border)}
+.primary,.secondary,.filters input,.filters select,.stack input,.stack select,.formgrid input,.formgrid select,.formgrid textarea{border-radius:var(--ui-input-radius)}
+.primary{background:var(--ui-primary)}
+.heading p,.panel p{line-height:1.6;color:var(--ui-muted)}
+.panelhead{gap:var(--ui-space-4);flex-wrap:wrap}.filters{flex-wrap:wrap;max-width:100%}.filters input{max-width:100%}
+.count{margin-left:0;margin-inline-start:var(--ui-space-2)}
+.shell[dir=rtl] .sidebar nav button.active{box-shadow:inset -3px 0 #c6f06c}
+.shell[dir=rtl] .heading h1,.shell[dir=rtl] .eyebrow{letter-spacing:0}
+.formgrid>*{min-width:0}.formgrid textarea{width:100%;max-width:100%;resize:vertical}
+.tablewrap:focus-visible{outline-color:var(--ui-focus)}
+.tablewrap th{line-height:1.45}.tablewrap td{line-height:1.5}.tablewrap td .link{white-space:normal}
+@media(max-width:600px){.formgrid{grid-template-columns:minmax(0,1fr)}.panelhead{align-items:stretch}.filters{gap:var(--ui-space-2)}.modal{padding:var(--ui-space-4)}.modalactions button{min-width:0;white-space:normal}.topright select{min-height:var(--ui-control)}}
+@media(forced-colors:active){.primary,.secondary,.panel,.stat,.department-card,.tabs button.selected{border:1px solid ButtonText}.sidebar nav button.active{outline:2px solid Highlight;outline-offset:-2px}}

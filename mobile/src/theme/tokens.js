@@ -28,3 +28,7 @@ export function compactFontSize(value){
  if(typeof value!=='number'||!Number.isFinite(value)||value<=12)return value;
  return Math.max(12,Math.round(value*0.88));
 }
+
+// Shared responsive layout policy; defaults retain the approved 20dp phone gutter.
+export function contentGutter(width){return Number.isFinite(width)&&width>=768?spacing.xxl:spacing.screen}
+export const lineHeight=Object.freeze({body:24,caption:18,heading:34});

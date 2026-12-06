@@ -61,6 +61,12 @@ try{
  page.once('dialog',d=>d.accept());await page.keyboard.press('Escape');await form.waitFor({state:'hidden'});
  await page.setViewportSize({width:320,height:720});await page.waitForTimeout(150);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'whole-page overflow at 320px');
+ await page.locator('.heading .primary').click();const narrowForm=page.getByRole('dialog');await narrowForm.waitFor();
+ const grid=narrowForm.locator('.formgrid');assert.equal(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1,'narrow record form must use one column');
+ assert.ok(await narrowForm.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'narrow dialog overflow');
+ page.once('dialog',d=>d.accept());await page.keyboard.press('Escape');await narrowForm.waitFor({state:'hidden'});
+ await page.locator('.topright select').selectOption('ps');await page.waitForFunction(()=>document.querySelector('.shell')?.lang==='ps');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Pashto page overflow at 320px');
  assert.deepEqual(errors,[]);
  console.log('PASS: isolated Chromium desktop/mobile drawer, RTL, dialog focus, date validation, no page overflow');
 }finally{
