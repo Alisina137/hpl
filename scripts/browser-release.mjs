@@ -88,6 +88,11 @@ try{
   }
   await logout();
  }
+ // Final cross-feature access/contract acceptance, using only local synthetic fixtures.
+ const employeeToken=(await request('/login',null,'POST',{email:'operations@demo.local',password,field:'operations'})).token;
+ for(const path of ['/users','/users/directory','/admin/release-readiness','/operations/analytics','/operations/import/history','/operations/export/history'])await request(path,employeeToken,'GET',undefined,403);
+ const report=await request('/operations/analytics?days=7',admin);assert.equal(report.daily.length,7);assert.ok(report.counts.all>=1);
+ const readiness=await request('/admin/release-readiness',admin);assert.equal(readiness.technicalReady,false);assert.equal(readiness.releaseApproved,false);assert.ok(readiness.checks.some(c=>c.key==='administrator_mfa'&&c.status==='blocked'));
  await request('/operations/records/'+created.id,null,'GET',undefined,401);
  await request('/operations/records/999999999',admin,'GET',undefined,404);
  assert.deepEqual(errors,[]);

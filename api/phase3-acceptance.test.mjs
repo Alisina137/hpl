@@ -80,6 +80,7 @@ test('A04: complete ingestion, durable reports, export and concurrent confirmati
  const token=session.data.token;assert.equal((await request('/change-password',token,'POST',{currentPassword:'TemporaryPass2026!',newPassword:'PermanentPass2026!'})).status,200);
  const h='external_key,name,channel,description\r\n';
  assert.equal((await preview('support',h+'A,B,Email,C',token)).status,403);assert.equal((await history('support',token)).status,403);assert.equal((await request('/support/analytics',token)).status,403);
+ for(const path of ['/users','/users/directory','/support/import/history/1','/support/import/history/1/report','/support/export/history','/support/export/preview','/admin/release-readiness','/admin/diagnostics'])assert.equal((await request(path,token)).status,403,path);
  assert.equal((await fetch(base+'/support/export',{headers:{Authorization:'Bearer '+token}})).status,403);
  const activity=await request('/support/activity?kind=import',admin);assert.equal(activity.status,200);assert.ok(activity.data.events.some(e=>e.meta.jobId&&e.kind==='import'));assert.equal((await request('/support/activity',token)).status,403);
  const before=(await history('support')).data.total;

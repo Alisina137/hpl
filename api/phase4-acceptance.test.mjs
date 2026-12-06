@@ -77,7 +77,7 @@ test('A05/A06: provisioning, concurrent account changes, assignment lifecycle an
  assert.equal(disable.status,200);assert.ok([200,404,409].includes(assignment.status),JSON.stringify(assignment));
  assert.equal((await get(active)).data.assigned_to,null);assert.equal((await get(free)).data.assigned_to,null);
  assert.equal(String((await get(archived)).data.assigned_to),String(employeeId));
- for(const token of [employee,secondSession.data.token]){assert.equal((await get('/me',token)).status,401);assert.equal((await get(active+'/history',token)).status,401)}
+ for(const token of [employee,secondSession.data.token]){assert.equal((await get('/me',token)).status,401);assert.equal((await get(active+'/history',token)).status,401);for(const path of ['/users','/users/directory','/me/security','/support/import/history','/support/export/history','/support/analytics','/admin/diagnostics'])assert.equal((await get(path,token)).status,401,path)}
  assert.equal((await request(active,employee,'PATCH',{version:changed.data.version,status:'Resolved'})).status,401);
  assert.equal((await login('a05-employee@example.test',permanent,'support')).status,401);
  assert.ok((await get('/support/summary',manager)).data.unassigned>=2);

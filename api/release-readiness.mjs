@@ -2,8 +2,11 @@ import {schemaVersion,pendingMigrations,integritySql} from './database-policy.mj
 import {getOrganization} from './organization.mjs';
 import {runtimePrivilegeAudit} from './data-governance.mjs';
 export const manualGates=Object.freeze(['device_acceptance','push_delivery','pilot_signoff','restore_drill','backup_offsite','least_privilege_review','malware_and_retention','monitoring_and_incidents','distribution_review','training_handover']);
+export const technicalGates=Object.freeze(['production_mode','production_target','administrator_mfa','push_configuration','schema_current','runtime_role_flags','referential_integrity','organization_configured','admin_onboarding','department_onboarding','pilot_closed','feedback_reviewed']);
 export function readinessReport({revision,checks,stage,environment}){
- return {revision,environment,stage,checks,technicalReady:checks.every(c=>c.status==='pass'),manualGates:[...manualGates],releaseApproved:false};
+ const list=Array.isArray(checks)?checks:[],keys=new Set(list.map(c=>c?.key));
+ const technicalReady=environment==='production'&&stage==='closed'&&list.length===technicalGates.length&&keys.size===technicalGates.length&&technicalGates.every(key=>list.some(c=>c?.key===key&&c.status==='pass'));
+ return {revision,environment,stage,checks:list,technicalReady,manualGates:[...manualGates],releaseApproved:false};
 }
 export async function getReleaseReadiness(db,user,{revision='local',env=process.env,realPostgres=false,pushAvailable=false}={}){
  const checks=[],add=(key,pass)=>checks.push({key,status:pass?'pass':'blocked'}),unknown=key=>checks.push({key,status:'unknown'});

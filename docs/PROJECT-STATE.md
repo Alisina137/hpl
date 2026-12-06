@@ -1,3 +1,9 @@
+# Current release state — Group H candidate
+
+The original development history follows below. Current baseline: Groups A–G deployed to the hosted review environment (Group G b617cc0; Android preview runtime 1.4.1, schema 11). Group H phases 33–35 strengthen final integration and release checks. See [Group H final acceptance](GROUP-H-FINAL-ACCEPTANCE.md) for scope, remaining gates, operational instructions and exact release evidence requirements. CI and review deployment status must be checked against the actual commit; this file is not a release approval.
+
+---
+
 # FieldOps Suite project state
 
 - Repository: https://github.com/Alisina137/hpl (main). User's IDE folder: provided separately; do not commit device-specific paths.
