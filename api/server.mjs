@@ -26,10 +26,11 @@ import {calendarQuery,monthSchedule} from './mobile-calendar.mjs';
 import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs';
 import {reportLimit,reportQuery,buildReport} from './analytics.mjs';
 import {bulkAssignmentInput} from './bulk-assignment.mjs';
+import {createReadBudget,expensiveRead,scanPage} from './work-budget.mjs';
 import {auditKinds,kindSQL,diff,recordChanges,accountChanges,appendAudit,auditView,auditDate,accountSubjectMatches} from './audit.mjs';
 const app=express();app.disable('x-powered-by');
 const proxyHops=process.env.TRUST_PROXY_HOPS||'0';if(!/^[01]$/.test(proxyHops))throw Error('TRUST_PROXY_HOPS must be 0 or 1');app.set('trust proxy',Number(proxyHops));
-const monitoring=createMonitoring();
+const monitoring=createMonitoring(),readBudget=createReadBudget();
 app.use(monitoring.request);
 app.use('/api',apiSecurity(originAllowlist()));
 const readiness=createReadiness(async()=>{await db.prepare('SELECT id FROM users LIMIT 1').get()});
@@ -151,7 +152,7 @@ app.patch('/api/me/locale',async(req,res)=>{
  }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 });
 app.use('/api',(req,res,next)=>req.user.must_change_password?fail(res,403,'Change your temporary password to continue'):next());
-app.get('/api/admin/diagnostics',async(req,res)=>{if(req.user.role!=='admin')return fail(res,403,'Admin access required');try{await verifySession(req)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}const state=await readiness();res.json({revision:revision(),database:{ready:state.ok,checkedAt:new Date(state.checkedAt).toISOString()},...monitoring.snapshot()})});
+app.get('/api/admin/diagnostics',async(req,res)=>{if(req.user.role!=='admin')return fail(res,403,'Admin access required');try{await verifySession(req)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}const state=await readiness();res.json({revision:revision(),database:{ready:state.ok,checkedAt:new Date(state.checkedAt).toISOString(),pool:db.poolSnapshot?.()??null},readBudget:readBudget.snapshot(),...monitoring.snapshot()})});
 // Organization and pilot routes precede department middleware. Old schema remains
 // operational until the separately approved additive migration is applied.
 const pilotResponse=(work)=>async(req,res)=>{
@@ -355,7 +356,9 @@ async function dashboardRows(module,user){
  return db.prepare('SELECT id,module,external_key,name,status,assigned_to,payload,updated_at,archived_at FROM records WHERE module=? AND archived_at IS NULL'+(mine?' AND assigned_to=?':'')+' ORDER BY updated_at DESC,id DESC').all(module,...(mine?[user.id]:[]));
 }
 async function dashboardResponse(req,res,work){
- try{const data=await db.transaction(async()=>{await lockAccounts();await verifySession(req);return work()});res.json(data)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
+ const release=expensiveRead(req.path,req.method)?readBudget.enter():()=>{};
+ if(!release){res.set('Retry-After','3');return fail(res,429,'Service busy. Retry in a moment.')}
+ try{const data=await db.transaction(async()=>{await lockAccounts();if(req.method==='GET'&&res.destroyed)throw accountError(499,'Request cancelled');await verifySession(req);return work()});if(!res.destroyed)res.json(data)}catch(e){if(e.httpStatus){if(!res.destroyed)return fail(res,e.httpStatus,e.message);return}throw e}finally{release()}
 }
 app.get('/api/mobile-dashboard',async(req,res)=>{
  if(req.user.role!=='admin')return fail(res,403,'Admin access required');
@@ -443,7 +446,7 @@ app.get('/api/:module/dashboard-records',async(req,res)=>{
   const page=Math.min(1000,Math.max(1,Number.parseInt(req.query.page,10)||1)),offset=(page-1)*20,fast=metricSql(module,metric);
   let total,rows;
   if(fast){const where=selection.where+' AND '+fast.where,args=[...selection.args,...fast.args];total=Number((await db.prepare('SELECT count(*) count FROM records WHERE '+where).get(...args)).count);rows=await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?').all(...args,offset)}
-  else{const scoped=await db.prepare('SELECT * FROM records WHERE '+selection.where+' ORDER BY updated_at DESC,id DESC').all(...selection.args);const matches=scoped.filter(row=>classify(module,row,day)[metric]);total=matches.length;rows=matches.slice(offset,offset+20)}
+  else{const stmt=db.prepare('SELECT * FROM records WHERE '+selection.where+' ORDER BY updated_at DESC,id DESC LIMIT ? OFFSET ?');const result=await scanPage((size,start)=>stmt.all(...selection.args,size,start),batch=>batch.filter(row=>classify(module,row,day)[metric]),offset,{aborted:()=>res.destroyed});total=result.total;rows=result.records}
   return {day,metric,total,page,records:rows.map(row=>recordView(row,module,req.user))};
  });
 });
@@ -463,8 +466,7 @@ app.get('/api/:module/mobile-records',async(req,res)=>{
  const day=kabulDay(),offset=(q.page-1)*20;
  let total,rows;
  if(q.scan){
-  const scoped=await db.prepare('SELECT * FROM records WHERE '+q.where+' ORDER BY '+q.order).all(...q.args);
-  const matches=filterMobileRows(module,scoped,q,day,req.user);total=matches.length;rows=matches.slice(offset,offset+20);
+  const stmt=db.prepare('SELECT * FROM records WHERE '+q.where+' ORDER BY '+q.order+' LIMIT ? OFFSET ?');const result=await scanPage((size,start)=>stmt.all(...q.args,size,start),batch=>filterMobileRows(module,batch,q,day,req.user),offset,{aborted:()=>res.destroyed});total=result.total;rows=result.records;
  }else{
   total=Number((await db.prepare('SELECT count(*) count FROM records WHERE '+q.where).get(...q.args)).count);
   rows=await db.prepare('SELECT * FROM records WHERE '+q.where+' ORDER BY '+q.order+' LIMIT 20 OFFSET ?').all(...q.args,offset);

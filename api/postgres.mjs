@@ -51,6 +51,7 @@ export async function createPostgresDb(url){
    }catch(error){try{await client.query('ROLLBACK')}catch{discard=true}throw error}
    finally{client.release(discard)}
   },
+  poolSnapshot(){return {total:Number(pool.totalCount)||0,idle:Number(pool.idleCount)||0,waiting:Number(pool.waitingCount)||0,max:url.startsWith('pg-mem://')?null:5}},
   close(){return pool.end()}
  };
  if(url.startsWith('pg-mem://')){await db.exec(await readFile(new URL('./schema-postgres.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/003-record-lifecycle.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/004-import-jobs.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/005-account-lifecycle.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/006-structured-audit.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/007-audit-actor-snapshot.sql',import.meta.url),'utf8'));await db.exec('INSERT INTO schema_migrations(version) VALUES (8) ON CONFLICT (version) DO NOTHING');await db.exec(await readFile(new URL('./migrations/009-notifications.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/010-record-attachments.sql',import.meta.url),'utf8'));await db.exec(await readFile(new URL('./migrations/011-organization-pilot.sql',import.meta.url),'utf8'))}

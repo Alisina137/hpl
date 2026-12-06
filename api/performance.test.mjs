@@ -62,6 +62,7 @@ test('5,000 fictitious records: scoped authenticated 20-record API pages and ind
    const data=await (await fetch(base+path,{headers:{Authorization:'Bearer '+worker}})).json();
    assert.equal(data.total,expected);assert.equal(data.records.length,Math.min(expected,20));
   }
+  const scan=await (await fetch(base+'/operations/mobile-records?q=Fictitious&view=records&page=12',{headers:{Authorization:'Bearer '+worker}})).json();assert.equal(scan.total,900);assert.equal(scan.records.length,20);assert.equal(new Set(scan.records.map(r=>r.id)).size,20);const diag=await (await fetch(base+'/admin/diagnostics',{headers:{Authorization:'Bearer '+admin}})).json();assert.equal(diag.readBudget.active,0);assert.ok(diag.readBudget.peak>=1);assert.equal(diag.database.pool,null);
   const denied=await fetch(base+'/support/records',{headers:{Authorization:'Bearer '+worker}});assert.equal(denied.status,403);
   samples.sort((a,b)=>a-b);const p95=samples[Math.ceil(samples.length*.95)-1],max=samples.at(-1);
   console.log('PERFORMANCE '+JSON.stringify({records:5000,samples:samples.length,p50Ms:+samples[Math.floor(samples.length/2)].toFixed(2),p95Ms:+p95.toFixed(2),maxMs:+max.toFixed(2)}));
