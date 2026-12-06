@@ -227,3 +227,6 @@
 
 ### Phase 8A — Authentication and security hardening
 - Cross-address email and user password-change attempt limits, consistent bcrypt verification byte boundary, production database fail-closed guard, CORS DELETE support and transactional administrator bootstrap. Added security unit and HTTP regression tests; preserved existing roles/session API and runtime 1.4.1. No live account, database, native dependency, or environment changes. See docs/PHASE-8A-SECURITY.md for limitations and acceptance gates.
+
+### Phase 8B — Database security and recovery
+- Live Neon audit and isolated recovery branch clone verified matching schema 10/counts and no orphan references; clone compute suspended. New direct-connection migration ledger guard, explicit approval for pending migrations, read-only audit and encrypted PostgreSQL logical backup/verification commands. Corrected stale Phase 8A production SQLite test to expect fail-closed startup. No live database writes, role changes, migrations or mobile runtime changes. See docs/PHASE-8B-RECOVERY.md for operator backup, least-privilege rollout and restore runbook; independent dump and full restore remain pending.

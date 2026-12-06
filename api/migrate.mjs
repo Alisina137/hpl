@@ -1,16 +1,28 @@
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
-if(!process.env.DATABASE_URL||process.env.DATABASE_URL.startsWith('pg-mem://'))throw Error('A real DATABASE_URL is required for migrations');
-const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});
+import {directDatabaseUrl,pendingMigrations,schemaVersion} from './database-policy.mjs';
+const url=directDatabaseUrl(process.env.DATABASE_URL);
+const pool=new pg.Pool({connectionString:url.toString(),max:1,connectionTimeoutMillis:10000});
 try{
  const client=await pool.connect();
  try{
-  // PostgreSQL advisory lock prevents concurrent migration owners.
   await client.query('SELECT pg_advisory_lock(61710715)');
-  try{await client.query(await readFile(new URL('./schema-postgres.sql',import.meta.url),'utf8'));await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/002-inventory-serial.sql',import.meta.url),'utf8'));await client.query('COMMIT');await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/003-record-lifecycle.sql',import.meta.url),'utf8'));await client.query('COMMIT');await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/004-import-jobs.sql',import.meta.url),'utf8'));await client.query('COMMIT');await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/005-account-lifecycle.sql',import.meta.url),'utf8'));await client.query('COMMIT');await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/006-structured-audit.sql',import.meta.url),'utf8'));await client.query('COMMIT');await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/007-audit-actor-snapshot.sql',import.meta.url),'utf8'));await client.query('COMMIT');await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/008-list-performance.sql',import.meta.url),'utf8'));await client.query('COMMIT');await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/009-notifications.sql',import.meta.url),'utf8'));await client.query('COMMIT');await client.query('BEGIN');await client.query(await readFile(new URL('./migrations/010-record-attachments.sql',import.meta.url),'utf8'));await client.query('COMMIT')}
-  catch(error){await client.query('ROLLBACK');throw error}
-  const applied=await client.query('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1');
-  if(Number(applied.rows[0]?.version)!==10)throw Error('Schema version 10 did not apply');
-  console.log('PostgreSQL schema version 10 is ready');
+  try{
+   const exists=await client.query("SELECT to_regclass('public.schema_migrations') AS ledger");
+   const versions=async()=> (await client.query('SELECT version FROM public.schema_migrations ORDER BY version')).rows.map(r=>r.version);
+   const before=exists.rows[0].ledger?await versions():[];
+   const pending=pendingMigrations(before);
+   // Do not silently initialize an untracked existing installation.
+   if(!exists.rows[0].ledger){const old=await client.query("SELECT to_regclass('public.users') AS users,to_regclass('public.records') AS records");if(old.rows[0].users||old.rows[0].records)throw Error('Existing tables lack a migration ledger; inspect and back up before adopting')}
+   if(pending.length&&process.env.HPL_MIGRATION_APPROVED!=='yes')throw Error('Pending migrations require a verified backup and HPL_MIGRATION_APPROVED=yes');
+   for(const {version,file} of pending){
+    const sql=await readFile(new URL('./'+file,import.meta.url),'utf8');
+    // Initial schema file already owns its transaction.
+    if(version===1)await client.query(sql);
+    else{await client.query('BEGIN');try{await client.query(sql);await client.query('COMMIT')}catch(error){await client.query('ROLLBACK');throw error}}
+   }
+   if(pendingMigrations(await versions()).length)throw Error('Migration ledger incomplete');
+   console.log('PostgreSQL schema version '+schemaVersion+' is ready; '+pending.length+' migrations applied.');
+  }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error}
  }finally{await client.query('SELECT pg_advisory_unlock(61710715)');client.release()}
 }finally{await pool.end()}

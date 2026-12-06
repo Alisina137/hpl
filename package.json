@@ -16,7 +16,10 @@
     "db:bootstrap-admin": "node api/bootstrap-admin.mjs",
     "test:performance": "node --test api/performance.test.mjs",
     "db:backup-local": "node scripts/sqlite-backup.mjs backup",
-    "db:restore-local": "node scripts/sqlite-backup.mjs restore"
+    "db:restore-local": "node scripts/sqlite-backup.mjs restore",
+    "db:audit": "node scripts/postgres-audit.mjs",
+    "db:backup-postgres": "node scripts/postgres-backup.mjs backup",
+    "db:verify-postgres-backup": "node scripts/postgres-backup.mjs verify"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
