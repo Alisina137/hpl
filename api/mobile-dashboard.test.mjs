@@ -37,6 +37,10 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   const login=async email=>{const r=await fetch(base+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:'DemoPass2026!'})});assert.equal(r.status,200);return (await r.json()).token};
   const get=async(path,token,status=200)=>{const r=await fetch(base+path,{headers:{Authorization:'Bearer '+token}});assert.equal(r.status,status,path);return r.json()};
   const worker=await login('operations@demo.local'),boss=await login('manager@example.test'),admin=await login('admin@demo.local');
+  const notices=await get('/me/notifications',worker);assert.equal(notices.items.filter(n=>n.kind==='dueToday').length,1);assert.equal(notices.items.filter(n=>n.kind==='overdue').length,1);assert.ok(notices.items.every(n=>['A','B'].includes(n.external_key)));assert.equal(notices.unread,2);
+  const readResponse=await fetch(base+'/me/notifications/read',{method:'POST',headers:{Authorization:'Bearer '+worker,'Content-Type':'application/json'},body:JSON.stringify({keys:[notices.items[0].key]})});assert.equal(readResponse.status,200);assert.equal((await readResponse.json()).unread,1);
+  assert.equal((await get('/me/notifications',worker)).unread,1);assert.equal((await get('/me/notifications',boss)).items.filter(n=>n.kind==='dueToday').length,3);
+  const invalid=await fetch(base+'/me/notifications/read',{method:'POST',headers:{Authorization:'Bearer '+worker,'Content-Type':'application/json'},body:JSON.stringify({keys:['a:999999']})});assert.equal(invalid.status,409);
   const own=await get('/operations/dashboard',worker);assert.equal(own.counts.all,3);assert.equal(own.counts.dueToday,1);assert.equal(own.counts.overdue,1);assert.equal(own.counts.finished,1);assert.equal(own.staff,null);assert.deepEqual(own.workload,[]);
   for(const metric of ['all','dueToday','overdue','finished','attention','inProgress']){const list=await get('/operations/dashboard-records?metric='+metric,worker);assert.equal(list.total,own.counts[metric]);assert.ok(list.records.every(r=>String(r.assigned_to)===String(employee.id)&&!r.archived_at))}
   const employeeCalendar=await get('/operations/mobile-calendar?month='+today.slice(0,7),worker);assert.equal(employeeCalendar.days[today].total,1);
@@ -65,11 +69,13 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   await send(path,boss,'PATCH',{version:1,name:'Edited fixture'},200);
   await send(path+'/assign',boss,'PATCH',{version:1,userId:employee.id},409);
   await send(path+'/assign',boss,'PATCH',{version:2,userId:employee.id},200);
+  const assignedNotice=await get('/me/notifications',worker);assert.ok(assignedNotice.items.some(n=>n.external_key==='MANAGE-1'&&n.kind==='assignment'));
   await send(path,worker,'PATCH',{version:3,name:'Forbidden'},403);
   await send(path+'/archive',worker,'POST',{version:3,reason:'Forbidden'},403);
   await send(path+'/archive',boss,'POST',{version:3,reason:''},400);
   await send(path+'/archive',boss,'POST',{version:3,reason:'Fixture completed'},200);
   await get(path,worker,404);
+  assert.ok(!(await get('/me/notifications',worker)).items.some(n=>n.external_key==='MANAGE-1'));
   await get('/operations/mobile-records?archive=archived',worker,403);
   const archived=await get('/operations/mobile-records?archive=archived&q=MANAGE-1',boss);assert.equal(archived.total,1);assert.ok(archived.records[0].archived_at);
   assert.equal((await get('/operations/mobile-records?q=MANAGE-1',boss)).total,0);
