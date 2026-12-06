@@ -6,9 +6,10 @@ function category(path){
  if(p[0]!=='api')return 'other';
  if(['health','live'].includes(p[1]))return 'health';
  if(['login','logout','change-password'].includes(p[1]))return 'auth';
- if(p[1]==='me')return ['notifications','push'].includes(p[2])?'notifications':'account';
+ if(p[1]==='me')return ['notifications','push'].includes(p[2])?'notifications':p[2]==='onboarding'?'organization':'account';
  if(p[1]==='users')return 'accounts';
  if(p[1]==='admin')return 'diagnostics';
+ if(['organization','pilot'].includes(p[1]))return 'organization';
  if(['overview','mobile-dashboard','account-activity','modules'].includes(p[1]))return 'overview';
  if(!['operations','logistics','recruitment','inventory','support'].includes(p[1]))return 'other';
  if(p[2]==='records'&&p[4]==='attachments')return 'attachments';
@@ -23,7 +24,7 @@ export const isDatabaseUnavailable=error=>unavailableCodes.has(safeErrorCode(err
 export function createMonitoring({now=Date.now,monotonic=()=>performance.now(),write=e=>console.log(JSON.stringify(e))}={}){
  const started=now(),groups={},status={success:0,clientError:0,serverError:0,aborted:0},latency={under100:0,under500:0,under2000:0,over2000:0};
  let active=0,total=0,slow=0,draining=false,lastFailure=null,lastLog=-Infinity,suppressed=0;
- const push={enabled:false,running:false,cycles:0,failedCycles:0,deviceFailures:0,accepted:0,lastStartedAt:null,lastFinishedAt:null};
+ const push={enabled:false,running:false,cycles:0,failedCycles:0,deviceFailures:0,receiptFailures:0,invalidDevices:0,accepted:0,lastStartedAt:null,lastFinishedAt:null};
  function event(type,fields={}){try{write({event:type,at:new Date(now()).toISOString(),...fields})}catch{}}
  function request(req,res,next){
   const id=randomUUID(),group=category(req.path),method=methods.has(req.method)?req.method:'OTHER',start=monotonic();active++;req.requestId=id;res.setHeader('X-Request-ID',id);

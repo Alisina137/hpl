@@ -5,6 +5,7 @@ import {kabulDay,classify,dashboardSummary,dashboardFilters} from './mobile-dash
 import {retentionDays,reportExpired} from './retention.mjs';
 import {apiSecurity,originAllowlist,authLimiters,passwordWithinBcryptLimit,validPassword,createLimiter} from './security.mjs';
 import express from 'express';
+import {getMaintenance} from './maintenance.mjs';
 import {getReleaseReadiness} from './release-readiness.mjs';
 import {getOrganization,saveOrganization,setOnboarding,listFeedback,submitFeedback,reviewFeedback,missingPilotSchema} from './organization.mjs';
 import {createMonitoring,createReadiness,safeErrorCode,isDatabaseUnavailable} from './monitoring.mjs';
@@ -149,6 +150,12 @@ const pilotResponse=(work)=>async(req,res)=>{
  try{const data=await db.transaction(async()=>{await lockAccounts();await verifySession(req);const fresh=await db.prepare('SELECT id,role,module,account_version FROM users WHERE id=?').get(req.user.id);return work(req,fresh)});res.json(data)}
  catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(missingPilotSchema(e))return fail(res,503,'Organization setup requires database migration 011');throw e}
 };
+app.get('/api/admin/maintenance',pilotResponse(async(_req,user)=>{
+ if(user.role!=='admin')throw accountError(403,'Admin access required');
+ // Never call readiness's pool query from outside its cache while holding
+ // the account lock; the session and database query below are already live.
+ return getMaintenance(db,{health:{ok:true},push:monitoring.snapshot().push,realPostgres});
+}));
 app.get('/api/admin/release-readiness',pilotResponse((_req,user)=>{
  if(user.role!=='admin')throw accountError(403,'Admin access required');
  return getReleaseReadiness(db,user,{revision:revision(),realPostgres,pushAvailable:pushEnabled()});

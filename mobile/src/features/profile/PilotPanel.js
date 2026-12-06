@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {organizationDirty,refreshDraft} from './pilot-draft';
 import {View,StyleSheet} from 'react-native';
 import {Text,TextInput} from '../../../typography';
 import {tr,localizedMessage,formatNumber} from '../../../localization';
@@ -20,6 +21,9 @@ const words={
  open:['باز','پرانیستی'],reviewing:['در حال بررسی','د کتنې په حال کې'],resolved:['حل شده','حل شوی'],
  'My feedback':['بازخورد من','زما نظرونه'],'Review feedback':['بررسی بازخورد','نظرونه وڅېړئ'],'No feedback yet.':['هنوز بازخوردی نیست.','تر اوسه نظر نشته.'],
  'Previous':['قبلی','مخکینی'],'Next':['بعدی','راتلونکی'],'Refresh':['تازه‌سازی','تازه کول'],'Saved.':['ذخیره شد.','خوندي شو.'],'Loading':['در حال بارگیری','بارېږي'],
+ 'Unsaved organization changes':['تغییرات ذخیره‌نشده سازمان','د ادارې ناخوندي بدلونونه'],
+ 'Discard draft and reload':['لغو تغییرات و بارگیری مجدد','مسوده پرېږدئ او بیا یې پورته کړئ'],
+ 'Settings changed on server. Reload before saving.':['تنظیمات در سرور تغییر کرده است. پیش از ذخیره دوباره بارگیری کنید.','تنظیمات په سرور کې بدل شوي. له خوندي کولو مخکې بیا پورته کړئ.'],
  'Organization setup requires database migration 011':['تنظیم سازمان به مهاجرت پایگاه داده ۰۱۱ نیاز دارد','د ادارې تنظیم د ډیټابیس ۰۱۱ مهاجرت ته اړتیا لري']
 };
 export const pilotText=(lang,key)=>words[key]?.[lang==='fa'?0:lang==='ps'?1:-1]??tr(lang,key);
@@ -27,24 +31,25 @@ const stages={planning:['planning','pilot'],pilot:['pilot','review'],review:['re
 const transitions={open:['reviewing','resolved'],reviewing:['open','resolved'],resolved:['open']};
 export default function PilotPanel({lang,user,call,connectionError}){
  const tt=k=>pilotText(lang,k),admin=user.role==='admin';
- const [state,setState]=useState(null),[name,setName]=useState(''),[departments,setDepartments]=useState([]),[stage,setStage]=useState('planning'),[feedback,setFeedback]=useState(null),[page,setPage]=useState(1),[category,setCategory]=useState('workflow'),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [state,setState]=useState(null),[name,setName]=useState(''),[departments,setDepartments]=useState([]),[stage,setStage]=useState('planning'),[feedback,setFeedback]=useState(null),[page,setPage]=useState(1),[category,setCategory]=useState('workflow'),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[conflict,setConflict]=useState(false);
  const live=useRef(true),lock=useRef(false),callRef=useRef(call);callRef.current=call;
- const apply=d=>{setState(d);setName(d.config.name);setDepartments(d.config.departments);setStage(d.config.stage)};
- const load=async(p=1)=>{const [a,b]=await Promise.all([callRef.current('/organization'),callRef.current('/pilot/feedback?page='+p)]);if(live.current){apply(a);setFeedback(b);setPage(b.page)}};
+ const draft={name,departments,stage},dirty=organizationDirty(draft,state?.config);
+ const apply=(d,force=false)=>{const next=force?{draft:d.config,conflict:false}:refreshDraft(draft,state?.config,d.config);setState(d);setName(next.draft.name);setDepartments(next.draft.departments);setStage(next.draft.stage);setConflict(v=>force?false:v||next.conflict)};
+ const load=async(p=1,force=false)=>{const [a,b]=await Promise.all([callRef.current('/organization'),callRef.current('/pilot/feedback?page='+p)]);if(live.current){apply(a,force);setFeedback(b);setPage(b.page)}};
  const run=async(work)=>{if(lock.current||connectionError||!live.current)return;lock.current=true;setBusy(true);setError('');setNotice('');try{await work()}catch(e){if(live.current)setError(e.message||'Request failed')}finally{lock.current=false;if(live.current)setBusy(false)}};
  useEffect(()=>{live.current=true;run(()=>load());return()=>{live.current=false}},[]);
  const disabled=busy||!!connectionError;
  const changeCheck=key=>run(async()=>{const data=await callRef.current('/me/onboarding','PATCH',{key,completed:!state.onboarding.completed.includes(key)});if(live.current)apply(data)});
- const save=()=>run(async()=>{const data=await callRef.current('/organization','PATCH',{name,departments,stage,version:state.config.version});if(live.current){apply(data);setNotice('Saved.')}});
+ const save=()=>run(async()=>{const data=await callRef.current('/organization','PATCH',{name,departments,stage,version:state.config.version});if(live.current){apply(data,true);setNotice('Saved.')}});
  const submit=()=>run(async()=>{await callRef.current('/pilot/feedback','POST',{category,message});if(live.current){setMessage('');setNotice('Feedback submitted.');const b=await callRef.current('/pilot/feedback?page=1');if(live.current){setFeedback(b);setPage(b.page)}}});
  const review=(f,status)=>run(async()=>{await callRef.current('/pilot/feedback/'+f.id,'PATCH',{status,version:f.version});const b=await callRef.current('/pilot/feedback?page='+page);if(live.current){setFeedback(b);setPage(b.page)}});
  return <View style={styles.stack}>
  {error?<ErrorMessage message={words[error]?tt(error):localizedMessage(lang,error)}/>:null}
  {notice?<Text style={styles.hint}>{tt(notice)}</Text>:null}
- <ActionButton label={tt('Refresh')} variant="secondary" disabled={disabled} onPress={()=>run(()=>load(page))}/>
+ <ActionButton label={tt('Refresh')} variant="secondary" disabled={disabled} onPress={()=>run(()=>load(page))}/>{dirty?<Text style={styles.hint}>{tt('Unsaved organization changes')}</Text>:null}{conflict?<ErrorMessage message={tt('Settings changed on server. Reload before saving.')}/>:null}{dirty||conflict?<ActionButton label={tt('Discard draft and reload')} variant="secondary" disabled={disabled} onPress={()=>run(()=>load(page,true))}/>:null}
  {!state? <Text style={styles.hint}>{busy?tt('Loading'):''}</Text>:<>
  <Card style={styles.stack}><Text style={styles.title}>{state.config.name}</Text><Text style={styles.hint}>{tt('Pilot stage')}: {tt(state.config.stage)}</Text>
- {admin?<><Text style={styles.label}>{tt('Organization name')}</Text><TextInput style={styles.input} value={name} onChangeText={setName} maxLength={80} editable={!disabled}/><Text style={styles.label}>{tt('Pilot departments')}</Text><View style={styles.chips}>{Object.entries(modules).map(([k,m])=><ChoiceChip key={k} label={tr(lang,m.label)} selected={departments.includes(k)} disabled={disabled} onPress={()=>setDepartments(v=>v.includes(k)?v.filter(x=>x!==k):[...v,k])}/>)}</View><View style={styles.chips}>{stages[state.config.stage].map(k=><ChoiceChip key={k} label={tt(k)} selected={stage===k} disabled={disabled} onPress={()=>setStage(k)}/>)}</View><ActionButton label={tt('Save organization')} disabled={disabled||!name.trim()} onPress={save}/></>:<Text style={styles.hint}>{state.config.departments.map(k=>tr(lang,modules[k]?.label||k)).join(' · ')}</Text>}</Card>
+ {admin?<><Text style={styles.label}>{tt('Organization name')}</Text><TextInput style={styles.input} value={name} onChangeText={setName} maxLength={80} editable={!disabled}/><Text style={styles.label}>{tt('Pilot departments')}</Text><View style={styles.chips}>{Object.entries(modules).map(([k,m])=><ChoiceChip key={k} label={tr(lang,m.label)} selected={departments.includes(k)} disabled={disabled} onPress={()=>setDepartments(v=>v.includes(k)?v.filter(x=>x!==k):[...v,k])}/>)}</View><View style={styles.chips}>{stages[state.config.stage].map(k=><ChoiceChip key={k} label={tt(k)} selected={stage===k} disabled={disabled} onPress={()=>setStage(k)}/>)}</View><ActionButton label={tt('Save organization')} disabled={disabled||conflict||!dirty||!name.trim()} onPress={save}/></>:<Text style={styles.hint}>{state.config.departments.map(k=>tr(lang,modules[k]?.label||k)).join(' · ')}</Text>}</Card>
  <Card style={styles.stack}><Text style={styles.title}>{tt('Onboarding checklist')} · {formatNumber(lang,state.onboarding.completed.length)}/{formatNumber(lang,state.onboarding.required.length)}</Text><Text style={styles.hint}>{tt('Confirm each step only after completing it.')}</Text>{state.onboarding.required.map(k=><ChoiceChip key={k} label={(state.onboarding.completed.includes(k)?'✓ ':'○ ')+tt(k)} selected={state.onboarding.completed.includes(k)} disabled={disabled} onPress={()=>changeCheck(k)}/>)}</Card>
  {state.departments.map(d=><Card key={d.module} style={styles.stack}><Text style={styles.title}>{tr(lang,modules[d.module]?.label||d.module)}</Text><Text>{tt('Managers ready')}: {formatNumber(lang,d.readyManagers)}/{formatNumber(lang,d.managers)}</Text><Text>{tt('Employees ready')}: {formatNumber(lang,d.readyEmployees)}/{formatNumber(lang,d.employees)}</Text><Text>{tt('Pending passwords')}: {formatNumber(lang,d.pendingPassword)}</Text><Text>{tt('Active records')}: {formatNumber(lang,d.activeRecords)}</Text></Card>)}
  <Card style={styles.stack}><Text style={styles.title}>{tt('Pilot feedback')}</Text><Text style={styles.hint}>{tt('Do not include passwords or confidential personal information.')}</Text><View style={styles.chips}>{['bug','usability','workflow','training','other'].map(k=><ChoiceChip key={k} label={tt(k)} selected={category===k} disabled={disabled} onPress={()=>setCategory(k)}/>)}</View><TextInput style={[styles.input,{minHeight:96,textAlignVertical:'top'}]} value={message} onChangeText={setMessage} maxLength={1000} editable={!disabled} multiline placeholder={tt('Describe an issue or suggestion')}/><ActionButton label={tt('Submit feedback')} disabled={disabled||message.trim().length<10} onPress={submit}/></Card>

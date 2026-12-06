@@ -20,6 +20,9 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  const admin=await login('admin@demo.local'),logistics=await login('logistics@demo.local','logistics');
  assert.equal((await api('/admin/release-readiness')).status,401);
  assert.equal((await api('/admin/release-readiness',logistics)).status,403);
+ assert.equal((await api('/admin/maintenance')).status,401);
+ assert.equal((await api('/admin/maintenance',logistics)).status,403);
+ const maintenance=await api('/admin/maintenance',admin);assert.equal(maintenance.status,200);assert.equal(maintenance.data.integrityOk,true);assert.equal(maintenance.data.automaticCleanup,false);assert.equal(maintenance.data.obsoleteOnboarding,0);assert.ok(!JSON.stringify(maintenance.data).includes(admin));
  const release=await api('/admin/release-readiness',admin);assert.equal(release.status,200);assert.equal(release.data.releaseApproved,false);assert.equal(release.data.technicalReady,false);assert.equal(release.data.stage,'planning');assert.ok(release.data.checks.some(c=>c.key==='pilot_closed'&&c.status==='blocked'));assert.ok(release.data.checks.some(c=>c.key==='referential_integrity'&&c.status==='pass'));assert.ok(!JSON.stringify(release.data).includes(admin));assert.ok(!JSON.stringify(release.data).includes('admin@demo.local'));
  const org=await api('/organization',admin);assert.equal(org.status,200);assert.equal(org.data.config.stage,'planning');assert.equal(org.data.departments.length,5);
  const ownOrg=await api('/organization',logistics);assert.equal(ownOrg.status,200);assert.deepEqual(ownOrg.data.departments,[]);

@@ -27,13 +27,14 @@ export async function getOrganization(db,user){
  const result={config,onboarding:{required:onboarding[user.role],completed},departments:[]};
  if(user.role!=='employee'){
   const scope=user.role==='admin'?keys:[user.module];
-  const users=await db.prepare('SELECT id,role,module,active,must_change_password,account_version,last_login_at FROM users').all();
-  const progress=await db.prepare('SELECT user_id,account_version,check_key FROM onboarding_checks').all();
+  const staffScope=user.role==='admin'?'':' AND u.module=?',args=user.role==='admin'?[]:[user.module];
+  const users=await db.prepare("SELECT u.id,u.role,u.module,u.active,u.must_change_password,u.account_version,u.last_login_at FROM users u WHERE u.active=1 AND u.role IN ('manager','employee')"+staffScope).all(...args);
+  const progress=await db.prepare("SELECT c.user_id,c.account_version,c.check_key FROM onboarding_checks c JOIN users u ON u.id=c.user_id AND u.account_version=c.account_version WHERE u.active=1 AND u.role IN ('manager','employee')"+staffScope).all(...args);
   const done=new Map();
   for(const c of progress){const k=String(c.user_id)+':'+String(c.account_version);if(!done.has(k))done.set(k,new Set());done.get(k).add(c.check_key)}
   const ready=u=>!u.must_change_password&&!!u.last_login_at&&onboarding[u.role].every(k=>done.get(String(u.id)+':'+String(u.account_version))?.has(k));
-  const counts=await db.prepare('SELECT module,COUNT(*) count FROM records WHERE archived_at IS NULL GROUP BY module').all();
-  result.departments=scope.map(module=>{const members=users.filter(u=>u.active===1&&u.module===module&&u.role!=='admin'),managers=members.filter(u=>u.role==='manager'),employees=members.filter(u=>u.role==='employee');return {module,managers:managers.length,employees:employees.length,pendingPassword:members.filter(u=>u.must_change_password).length,readyManagers:managers.filter(ready).length,readyEmployees:employees.filter(ready).length,activeRecords:Number(counts.find(c=>c.module===module)?.count||0),selected:config.departments.includes(module)}});
+  const counts=await db.prepare('SELECT module,COUNT(*) count FROM records WHERE archived_at IS NULL'+(user.role==='admin'?'':' AND module=?')+' GROUP BY module').all(...args);
+  result.departments=scope.map(module=>{const members=users.filter(u=>Number(u.active)===1&&u.module===module&&u.role!=='admin'),managers=members.filter(u=>u.role==='manager'),employees=members.filter(u=>u.role==='employee');return {module,managers:managers.length,employees:employees.length,pendingPassword:members.filter(u=>u.must_change_password).length,readyManagers:managers.filter(ready).length,readyEmployees:employees.filter(ready).length,activeRecords:Number(counts.find(c=>c.module===module)?.count||0),selected:config.departments.includes(module)}});
  }
  return result;
 }

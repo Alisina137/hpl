@@ -22,7 +22,8 @@
     "db:verify-postgres-backup": "node scripts/postgres-backup.mjs verify",
     "ops:health": "node scripts/check-health.mjs",
     "release:smoke": "node scripts/release-smoke.mjs",
-    "release:evidence": "node scripts/check-release-evidence.mjs"
+    "release:evidence": "node scripts/check-release-evidence.mjs",
+    "maintenance:dependencies": "node scripts/dependency-audit.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
