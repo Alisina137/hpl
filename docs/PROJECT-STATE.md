@@ -233,3 +233,6 @@
 
 ### Phase 8C — Hosting and backend performance
 - Render/Neon read-only baseline: single free instance, both Ohio region, sparse CPU/memory measurements, no HTTP latency samples. SQL pagination for six payload-independent mobile/dashboard queues, existing scope/semantics retained; reuse Kabul formatter and move bcrypt hashing outside global account lock. Fresh empty PostgreSQL initialization permitted while keeping migration approval guard for existing installations, fixing prior CI setup failures. Extended unit/5,000-record fixture coverage. No live data, schema, plan or native changes. See docs/PHASE-8C-PERFORMANCE.md. Actual device/production latency measurement pending.
+
+### Phase 8D — Attachment privacy and protection
+- Read-only Neon storage audit: 0 files/bytes. Auth/scope before large upload JSON parsing, bounded rate limits and image/PDF structural checks, checksum/size/type verification on download, mobile preview/share lifecycle guards and staged size validation. No live data, schema, plan, native dependency changes. See docs/PHASE-8D-ATTACHMENT-SECURITY.md; physical and malware-scanning gates remain open.

@@ -86,6 +86,12 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   const duplicate=await send(path+'/attachments',worker,'POST',{name:'second.pdf',content:sample});assert.equal(duplicate.file.id,f.file.id);assert.equal(duplicate.duplicate,true);
   const files=await get(path+'/attachments',boss);assert.equal(files.files.length,1);assert.ok(!Object.hasOwn(files.files[0],'content'));
   const downloaded=await get(path+'/attachments/'+f.file.id,worker);assert.equal(downloaded.content,sample);
+  const badBody=await fetch(base+path+'/attachments',{method:'POST',headers:{'Content-Type':'application/json'},body:'{invalid'});assert.equal(badBody.status,401);
+  const cross=await fetch(base+'/support/records/'+created.id+'/attachments',{method:'POST',headers:{Authorization:'Bearer '+worker,'Content-Type':'application/json'},body:'{invalid'});assert.equal(cross.status,403);
+  const headers=await fetch(base+path+'/attachments/'+f.file.id,{headers:{Authorization:'Bearer '+worker}});assert.equal(headers.headers.get('cache-control'),'no-store');assert.equal(headers.headers.get('x-content-type-options'),'nosniff');
+  db.prepare('UPDATE record_attachments SET digest=? WHERE id=?').run('0'.repeat(64),f.file.id);await get(path+'/attachments/'+f.file.id,worker,409);
+  const {createHash}=await import('node:crypto');db.prepare('UPDATE record_attachments SET digest=? WHERE id=?').run(createHash('sha256').update(Buffer.from(sample,'base64')).digest('hex'),f.file.id);
+
   await get('/support/records/'+created.id+'/attachments',worker,403);
   await send(path+'/attachments',worker,'POST',{name:'bad.exe',content:Buffer.from('not a PDF').toString('base64')},400);
   const lookup=await get('/operations/scan-lookup?code=MANAGE-1',worker);assert.equal(lookup.matches[0].id,created.id);

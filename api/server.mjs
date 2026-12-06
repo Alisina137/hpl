@@ -1,9 +1,9 @@
-import {attachmentAccess,canRemoveAttachment,validAttachmentId,validateAttachment,publicAttachment,scanValue,matchScan,maxAttachmentBytes,maxAttachmentsPerRecord,maxAttachmentStorage} from './mobile-attachments.mjs';
+import {attachmentAccess,canRemoveAttachment,validAttachmentId,validateAttachment,verifyStoredAttachment,publicAttachment,scanValue,matchScan,maxAttachmentBytes,maxAttachmentsPerRecord,maxAttachmentStorage} from './mobile-attachments.mjs';
 import {notificationFeed,markNotices,validPushToken,pushEnabled} from './mobile-notifications.mjs';
 import {startPushWorker} from './mobile-push.mjs';
 import {kabulDay,classify,dashboardSummary,dashboardFilters} from './mobile-dashboard.mjs';
 import {retentionDays,reportExpired} from './retention.mjs';
-import {apiSecurity,originAllowlist,authLimiters,passwordWithinBcryptLimit,validPassword} from './security.mjs';
+import {apiSecurity,originAllowlist,authLimiters,passwordWithinBcryptLimit,validPassword,createLimiter} from './security.mjs';
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
@@ -21,8 +21,15 @@ const proxyHops=process.env.TRUST_PROXY_HOPS||'0';if(!/^[01]$/.test(proxyHops))t
 app.use('/api',apiSecurity(originAllowlist()));
 const reportDays=retentionDays();
 const limits=authLimiters(),dummyHash=bcrypt.hashSync(randomBytes(24).toString('hex'),12);
-const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'});
-app.use((req,res,next)=>/^\/api\/[^/]+\/import(?:\/preview)?\/?$/.test(req.path)&&req.method==='POST'||/^\/api\/[^/]+\/records\/\d+\/attachments\/?$/.test(req.path)&&req.method==='POST'?importJson(req,res,next):normalJson(req,res,next));
+const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'}),attachmentJson=express.json({limit:'3mb',inflate:false});
+const attachmentUploadPath=/^\\/api\\/[^/]+\\/records\\/\\d+\\/attachments\\/?$/;
+app.use((req,res,next)=>{
+ // Large attachment bodies are accepted only after authentication and scope checks.
+ if(req.method==='POST'&&attachmentUploadPath.test(req.path))return next();
+ return req.method==='POST'&&/^\\/api\\/[^/]+\\/import(?:\\/preview)?\\/?$/.test(req.path)?importJson(req,res,next):normalJson(req,res,next);
+});
+const attachmentUploads=createLimiter({limit:30,windowMs:600000}),attachmentDownloads=createLimiter({limit:120,windowMs:600000});
+const attachmentLimit=limiter=>(req,res,next)=>{const result=limiter.take(String(req.user.id));if(!result.ok){res.set('Retry-After',String(result.retryAfter));return fail(res,429,'Too many attempts. Try again later.')}next()};
 const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en',account_version:Number(u.account_version),last_login_at:u.last_login_at??null,created_at:u.created_at??null});
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const fail=(res,code,message)=>res.status(code).json({error:message});
@@ -345,7 +352,7 @@ app.get('/api/:module/records/:id/attachments',async(req,res)=>attachmentRespons
  const files=await db.prepare('SELECT id,file_name,mime,byte_size,uploader_id,created_at FROM record_attachments WHERE record_id=? ORDER BY created_at DESC,id').all(row.id);
  return {files:files.map(publicAttachment),canWrite:!row.archived_at,maxBytes:maxAttachmentBytes,maxFiles:maxAttachmentsPerRecord};
 }));
-app.post('/api/:module/records/:id/attachments',async(req,res)=>attachmentResponse(req,res,async()=>{
+app.post('/api/:module/records/:id/attachments',attachmentLimit(attachmentUploads),attachmentJson,async(req,res)=>attachmentResponse(req,res,async()=>{
  const row=await attachmentRecord(req,true),f=validateAttachment(req.body);
  const prior=await db.prepare('SELECT id,file_name,mime,byte_size,uploader_id,created_at FROM record_attachments WHERE record_id=? AND digest=?').get(row.id,f.digest);
  if(prior)return {file:publicAttachment(prior),duplicate:true};
@@ -358,10 +365,10 @@ app.post('/api/:module/records/:id/attachments',async(req,res)=>attachmentRespon
  await appendAudit(db,{module:row.module,recordId:row.id,actorId:req.user.id,action:'attachment added',kind:'record',details:{}});
  return {file:publicAttachment({id:f.id,file_name:f.name,mime:f.mime,byte_size:f.bytes,uploader_id:req.user.id,created_at:now}),duplicate:false};
 }));
-app.get('/api/:module/records/:id/attachments/:attachmentId',async(req,res)=>attachmentResponse(req,res,async()=>{
+app.get('/api/:module/records/:id/attachments/:attachmentId',attachmentLimit(attachmentDownloads),async(req,res)=>attachmentResponse(req,res,async()=>{
  const row=await attachmentRecord(req);if(!validAttachmentId(req.params.attachmentId))throw accountError(404,'Attachment not found');
  const f=await db.prepare('SELECT * FROM record_attachments WHERE record_id=? AND id=?').get(row.id,req.params.attachmentId);
- if(!f)throw accountError(404,'Attachment not found');return {...publicAttachment(f),content:f.content_base64};
+ if(!f)throw accountError(404,'Attachment not found');return {...publicAttachment(f),content:verifyStoredAttachment(f)};
 }));
 app.delete('/api/:module/records/:id/attachments/:attachmentId',async(req,res)=>attachmentResponse(req,res,async()=>{
  const row=await attachmentRecord(req,true);if(!validAttachmentId(req.params.attachmentId))throw accountError(404,'Attachment not found');
@@ -704,6 +711,6 @@ app.get('/api/:module/export',async(req,res)=>{
  const date=new Date().toISOString().slice(0,10);
  res.set('Cache-Control','no-store').set('X-Export-Count',String(records.length)).set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+module+'-'+format+'-'+date+'.csv"').send(csv);
 });
-app.use((err,_req,res,_next)=>{if(err.type==='entity.too.large')return fail(res,413,'Request is too large');if(err.type==='entity.parse.failed')return fail(res,400,'Invalid JSON request');console.error('API error',String(err.code||err.name||'unknown').replace(/[^A-Za-z0-9_-]/g,'').slice(0,60));if(!res.headersSent)fail(res,500,'Unexpected server error');else _next(err)});
+app.use((err,_req,res,_next)=>{if(err.type==='entity.too.large')return fail(res,413,'Request is too large');if(err.type==='entity.parse.failed')return fail(res,400,'Invalid JSON request');if(err.type==='encoding.unsupported'||err.type==='charset.unsupported')return fail(res,415,'Unsupported request encoding');console.error('API error',String(err.code||err.name||'unknown').replace(/[^A-Za-z0-9_-]/g,'').slice(0,60));if(!res.headersSent)fail(res,500,'Unexpected server error');else _next(err)});
 if(process.env.NODE_ENV!=='test'){app.listen(Number(process.env.PORT||4000),'0.0.0.0',()=>console.log('API listening on port '+(process.env.PORT||4000)));startPushWorker(db,lockAccounts)}
 export default app;
