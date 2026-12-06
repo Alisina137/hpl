@@ -33,7 +33,7 @@ export default function RecordsScreen({lang,user,workspace,switchWorkspace,loadi
  const change=patch=>{setRecordOptions(prev=>({...prev,...patch}));setPage(1)};
  const clear=()=>{setFilter('');setMetric('');setSearch('');setSearchTerm('');setDraft('');setRecordOptions(defaultRecordOptions);setPage(1)};
  const canManage=canManageRecords(user,workspace);
- const active=Number(!!recordOptions.date)+Number(recordOptions.archive!=='active')+Number(!!filter)+Number(!!metric)+Number(!!searchTerm)+Number(!!recordOptions.fieldValue)+Number(recordOptions.sort!=='recent')+Number(choices.length>1&&assignment!=='all');
+ const active=Number(!!recordOptions.assigneeId)+Number(!!recordOptions.date)+Number(recordOptions.archive!=='active')+Number(!!filter)+Number(!!metric)+Number(!!searchTerm)+Number(!!recordOptions.fieldValue)+Number(recordOptions.sort!=='recent')+Number(choices.length>1&&assignment!=='all');
  const chip=(key,label,selected,onPress)=><ChoiceChip key={key} label={tt(label)} selected={selected} onPress={onPress}/>;
  const selectDay=date=>{setMetric('');setFilter('');setSearch('');setSearchTerm('');setDraft('');setRecordOptions({...defaultRecordOptions,date});setPage(1)};
  const workflow=(value)=>{setMetric('');setFilter(value);setRecordOptions(o=>({...o,archive:'active',date:''}));setPage(1)};
@@ -46,14 +46,15 @@ export default function RecordsScreen({lang,user,workspace,switchWorkspace,loadi
  {recordOptions.date&&<ChoiceChip selected label={tt('Scheduled on')+': '+formatKabul(lang,recordOptions.date,false)+' ×'} onPress={()=>selectDay('')}/>}
  <ActionButton label={attachmentText(lang,'Scan record label',tr)} variant="secondary" disabled={!!connectionError||opening!==null} onPress={()=>setScan(true)}/>
  {canManage&&<><ActionButton label={tt('Create record')} disabled={!!connectionError||stale||opening!==null} onPress={()=>openManagement('create')}/><ActionButton label={transferText(lang,'CSV transfers',tr)} variant="secondary" disabled={!!connectionError||opening!==null} onPress={()=>setTransfer(true)}/></>}
- {!metric&&recordOptions.archive==='active'&&(summary||loading)&&<WorkspaceMetrics lang={lang} loading={loading} summary={summary}/>}
+ {!metric&&!recordOptions.assigneeId&&recordOptions.archive==='active'&&(summary||loading)&&<WorkspaceMetrics lang={lang} loading={loading} summary={summary}/>}
  <View style={[styles.searchRow,rtl&&styles.reverse]}><TextInput accessibilityLabel={tt('Search records')} style={[base.search,styles.flex]} placeholder={tt('Search name, ID or details')} maxLength={100} value={search} onChangeText={setSearch} onSubmitEditing={()=>{setSearchTerm(search);setPage(1);if(page===1&&searchTerm===search)refresh(workspace,search,1)}} returnKeyType="search"/><Pressable accessibilityRole="button" accessibilityLabel={tt('Filters')} accessibilityState={{expanded}} onPress={()=>setExpanded(v=>!v)} style={[styles.filterButton,expanded&&styles.filterActive]}><Text style={styles.filterText}>{tt('Filters')}{active?' · '+formatNumber(lang,active):''}</Text></Pressable></View>
  
+ {recordOptions.assigneeId&&<View style={[styles.chips,rtl&&styles.reverse]}><ChoiceChip selected label={tt('Employee filter')+': '+(recordOptions.assigneeName||recordOptions.assigneeId)+' ×'} onPress={()=>change({assigneeId:'',assigneeName:'',assignment:'all'})}/></View>}
  {metric&&<View style={[styles.chips,rtl&&styles.reverse]}><ChoiceChip label={tt(metricLabels[metric]||'All records')+' ×'} selected onPress={()=>{setMetric('');setPage(1)}}/><Text style={styles.caption}>{tt('Dashboard filter')}</Text></View>}
  {expanded&&<Card style={styles.filters}>
  <Text style={styles.label}>{tt('Sort by')}</Text><View style={[styles.chips,rtl&&styles.reverse]}>{recordSorts.map(([k,label])=>chip(k,label,recordOptions.sort===k,()=>change({sort:k})))}</View>
  {canManage&&!metric&&!recordOptions.date&&<><Text style={styles.label}>{tt('Record visibility')}</Text><View style={[styles.chips,rtl&&styles.reverse]}>{[['active','Active records'],['archived','Archived records'],['all','All records including archived']].map(([k,label])=>chip(k,label,recordOptions.archive===k,()=>change({archive:k})))}</View></>}
- <Text style={styles.label}>{tt('Assignment')}</Text><View style={[styles.chips,rtl&&styles.reverse]}>{choices.map(([k,label])=>chip(k,label,assignment===k,()=>change({assignment:k})))}</View>
+ <Text style={styles.label}>{tt('Assignment')}</Text><View style={[styles.chips,rtl&&styles.reverse]}>{choices.map(([k,label])=>chip(k,label,assignment===k,()=>change({assignment:k,assigneeId:'',assigneeName:''})))}</View>
  {config&&<><Text style={styles.label}>{tt(config.label)}</Text>{config.options?<View style={[styles.chips,rtl&&styles.reverse]}>{['',...config.options].map(v=>chip(v||'any',v||'Any value',recordOptions.fieldValue===v,()=>change({fieldValue:v})))}</View>:<><TextInput accessibilityLabel={tt(config.label)} style={base.search} value={draft} maxLength={100} placeholder={tt('Filter value')} onChangeText={setDraft} onSubmitEditing={()=>change({fieldValue:draft.trim()})} returnKeyType="search"/><ActionButton label={tt('Apply filters')} variant="secondary" disabled={draft.trim()===recordOptions.fieldValue} onPress={()=>change({fieldValue:draft.trim()})}/></>}</>}
  <ActionButton label={tt('Clear filters')} variant="secondary" onPress={clear}/>
  </Card>}

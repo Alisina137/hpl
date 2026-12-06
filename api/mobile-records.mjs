@@ -14,6 +14,12 @@ export function mobileRecordQuery(module,query,user){
  // Preserve dashboard scope even if the caller requests a broader assignment.
  const scopedAssignment=(metric||date)&&user.role==='employee'?'mine':assignment;
  const selection=recordFilters(module,{...query,q:'',archive:metric||date?'active':archive,assignment:scopedAssignment},user);
+ const assigneeId=query.assigneeId??'';
+ if(typeof assigneeId!=='string'||assigneeId&&!/^[1-9][0-9]{0,14}$/.test(assigneeId))throw Error('Invalid record filters');
+ if(assigneeId){
+  if(user.role!=='admin'&&(user.role!=='manager'||user.module!==module))throw Object.assign(Error('Manager access required'),{httpStatus:403});
+  selection.where+=' AND assigned_to=?';selection.args.push(Number(assigneeId));
+ }
  const page=Math.min(1000,Math.max(1,Number.parseInt(query.page,10)||1));
  return {...selection,q,fieldValue,metric,date,order:orders[sort],page,scan:!!(q.trim()||fieldValue.trim()||metric||date)};
 }

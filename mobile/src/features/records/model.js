@@ -7,7 +7,7 @@ export const recordLayouts=Object.freeze({
  support:{icon:'records',fields:['channel','priority','description'],filter:{key:'channel',label:'Channel',options:['Email','Phone','In person','Web','Chat','Other']}}
 });
 export const recordSorts=Object.freeze([['recent','Newest first'],['oldest','Oldest first'],['name','Name A–Z']]);
-export const defaultRecordOptions=Object.freeze({assignment:'all',sort:'recent',fieldValue:'',archive:'active',date:''});
+export const defaultRecordOptions=Object.freeze({assignment:'all',sort:'recent',fieldValue:'',archive:'active',date:'',assigneeId:'',assigneeName:''});
 export function cardFields(module,payload={}){return (recordLayouts[module]?.fields||[]).filter(k=>payload[k]!=null&&String(payload[k]).trim()!=='').map(k=>[k,payload[k]])}
 export function assignmentChoices(role,tab,metric){if(tab==='mine'||role==='employee'&&metric)return [['mine','Assigned to you']];return [['all','All records'],...(role==='employee'?[['mine','Assigned to you']]:[]),['assigned','Assigned'],['unassigned','Unassigned']]}
 export function effectiveAssignment(role,tab,metric,assignment){const choices=assignmentChoices(role,tab,metric);return choices.some(([k])=>k===assignment)?assignment:choices[0][0]}
@@ -19,6 +19,7 @@ export function matchesRecord(module,row,q,fieldValue){const payload=typeof row.
  return true;
 }
 export const recordMessages=Object.freeze({
+ 'Employee filter':['فیلتر کارمند','د کارکوونکي چاڼ'],'View assigned work':['مشاهده کارهای واگذارشده','سپارل شوې دندې وګورئ'],
  'Filters':['فیلترها','چاڼګرونه'],
  'Sort by':['ترتیب بر اساس','په اساس ترتیب'],
  'Clear filters':['پاک کردن فیلترها','چاڼګرونه پاک کړئ'],

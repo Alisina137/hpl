@@ -53,6 +53,11 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   await get('/operations/mobile-calendar?month=2026-13',boss,400);
   await get('/operations/mobile-records?date=2026-02-30',boss,400);
   const dept=await get('/operations/dashboard',boss);assert.equal(dept.counts.all,5);assert.equal(dept.counts.unassigned,1);assert.equal(dept.staff.employees,2);assert.equal(dept.workload[0].outstanding,2);
+  const workloadList=await get('/operations/mobile-records?metric=outstanding&assignment=assigned&assigneeId='+employee.id,boss);
+  assert.equal(workloadList.total,2);assert.ok(workloadList.records.every(r=>String(r.assigned_to)===String(employee.id)&&!r.archived_at));
+  await get('/operations/mobile-records?assigneeId='+employee.id,worker,403);
+  await get('/support/mobile-records?assigneeId='+employee.id,boss,403);
+  await get('/operations/mobile-records?assigneeId=invalid',boss,400);
   const org=await get('/mobile-dashboard',admin);assert.equal(org.counts.all,5);assert.equal(org.departments.operations.counts.dueToday,3);assert.equal(Object.keys(org.departments).length,5);
   const mobile=await get('/operations/mobile-records?metric=all&assignment=all&sort=name',worker);assert.equal(mobile.total,3);assert.deepEqual(mobile.records.map(r=>r.external_key),['A','B','C']);
   await get('/support/mobile-records',boss,403);await get('/operations/mobile-records?sort=invalid',admin,400);
