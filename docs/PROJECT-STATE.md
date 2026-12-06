@@ -221,3 +221,6 @@
 
 ### Phase 7H — Consolidated regression and icon refresh
 - Replaced the ten original navigation glyphs and expanded to 39 reproducible, tintable 3x bundled outline icons, used in role navigation, department cards, notifications, work filters, scanner, attachments and selected action buttons. Preserved HPL launcher, native configuration, runtime 1.4.1 and dependencies. Added icon regeneration/PNG regression checks and consolidated physical acceptance checklist (docs/PHASE-7H-ACCEPTANCE.md). Prior Phase 7G CI green; latest verification and Android acceptance remain gates. No live data writes or OTA publish.
+
+### Post-7H — Records and My Work layout consistency
+- Shared one task-list component for My Work and Records across roles. Same four queue buttons, compact card styling, search, collapsible filters/calendar, icon controls, count and pagination. Records defaults to all active (including finished) department records and preserves unassigned/assigned filters, admin workspace navigation, manager/admin create/CSV/archive controls and exact assignee drilldowns; My Work remains own-only. Explicit `view=records` allows department-scoped status queues with existing read permissions, not mutation rights or cross-department access. Employee calendar still own-only. Runtime unchanged; physical verification pending.

@@ -60,6 +60,10 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   await get('/operations/mobile-records?assigneeId=invalid',boss,400);
   const org=await get('/mobile-dashboard',admin);assert.equal(org.counts.all,5);assert.equal(org.departments.operations.counts.dueToday,3);assert.equal(Object.keys(org.departments).length,5);
   const mobile=await get('/operations/mobile-records?metric=all&assignment=all&sort=name',worker);assert.equal(mobile.total,3);assert.deepEqual(mobile.records.map(r=>r.external_key),['A','B','C']);
+  const browse=await get('/operations/mobile-records?view=records&metric=all&assignment=all',worker);assert.equal(browse.total,5);
+  const browseOwn=await get('/operations/mobile-records?view=records&metric=all&assignment=mine',worker);assert.equal(browseOwn.total,3);
+  const browseCalendar=await get('/operations/mobile-records?view=records&date='+today+'&assignment=all',worker);assert.equal(browseCalendar.total,1);
+  await get('/support/mobile-records?view=records&metric=all',worker,403);
   await get('/support/mobile-records',boss,403);await get('/operations/mobile-records?sort=invalid',admin,400);
   const unassigned=await get('/operations/mobile-records?assignment=unassigned',boss);assert.equal(unassigned.total,1);assert.equal(unassigned.records[0].external_key,'D');
   for(let i=0;i<25;i++)insert.run('operations','X'+i,'Search '+String(i).padStart(2,'0'),JSON.stringify({location:'UniqueLocation',priority:'High'}),'Open',employee.id,null);

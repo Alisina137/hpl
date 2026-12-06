@@ -12,7 +12,11 @@ export function mobileRecordQuery(module,query,user){
  const config=recordLayouts[module].filter;
  if(fieldValue&&config.options&&!config.options.includes(fieldValue))throw Error('Invalid record filters');
  // Preserve dashboard scope even if the caller requests a broader assignment.
- const scopedAssignment=(metric||date)&&user.role==='employee'?'mine':assignment;
+ const view=query.view??'';
+ if(typeof view!=='string'||!['','records'].includes(view))throw Error('Invalid record filters');
+ // Explicit Records browse uses the same department read scope as the ordinary
+ // unfiltered records endpoint. My Work/dashboard and calendar stay own-only.
+ const scopedAssignment=(date||metric&&view!=='records')&&user.role==='employee'?'mine':assignment;
  const selection=recordFilters(module,{...query,q:'',archive:metric||date?'active':archive,assignment:scopedAssignment},user);
  const assigneeId=query.assigneeId??'';
  if(typeof assigneeId!=='string'||assigneeId&&!/^[1-9][0-9]{0,14}$/.test(assigneeId))throw Error('Invalid record filters');
