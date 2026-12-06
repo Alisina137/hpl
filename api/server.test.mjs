@@ -18,6 +18,12 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  });
  let ready=false;const deadline=Date.now()+30000;while(Date.now()<deadline&&child.exitCode===null&&!startupError){try{const r=await api('/health');if(r.status===200){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,100))}assert.ok(ready,'API failed to start (exit='+child.exitCode+'): '+startupError+'\n'+startupLog);
  const admin=await login('admin@demo.local'),logistics=await login('logistics@demo.local','logistics');
+ assert.equal((await api('/live')).status,200);
+ assert.equal((await api('/admin/diagnostics')).status,401);
+ assert.equal((await api('/admin/diagnostics',logistics)).status,403);
+ const diagnostics=await api('/admin/diagnostics',admin);assert.equal(diagnostics.status,200);assert.equal(diagnostics.data.database.ready,true);assert.ok(diagnostics.data.requests.total>=4);assert.equal(diagnostics.data.draining,false);assert.ok(!JSON.stringify(diagnostics.data).includes(admin));assert.ok(!JSON.stringify(diagnostics.data).includes('admin@demo.local'));
+ const publicHealth=await fetch('http://127.0.0.1:'+port+'/api/health',{headers:{'X-Request-ID':'untrusted-reference'}});assert.equal(publicHealth.status,200);assert.match(publicHealth.headers.get('X-Request-ID'),/^[a-f0-9-]{36}$/);assert.equal(publicHealth.headers.get('cache-control'),'no-store');await publicHealth.json();
+
  const boundary='a'.repeat(72),boundaryEmail='password-boundary@example.test';
  assert.equal((await api('/users',admin,'POST',{name:'Boundary fixture',email:boundaryEmail,password:boundary,role:'employee',module:'operations'})).status,201);
  assert.equal((await api('/login',null,'POST',{email:boundaryEmail,password:boundary+'b'})).status,401);
