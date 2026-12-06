@@ -24,6 +24,8 @@ import {collaboration,addCollaboration} from './record-collaboration.mjs';
 import {mobileRecordQuery,filterMobileRows,metricSql} from './mobile-records.mjs';
 import {calendarQuery,monthSchedule} from './mobile-calendar.mjs';
 import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs';
+import {reportLimit,reportQuery,buildReport} from './analytics.mjs';
+import {bulkAssignmentInput} from './bulk-assignment.mjs';
 import {auditKinds,kindSQL,diff,recordChanges,accountChanges,appendAudit,auditView,auditDate,accountSubjectMatches} from './audit.mjs';
 const app=express();app.disable('x-powered-by');
 const proxyHops=process.env.TRUST_PROXY_HOPS||'0';if(!/^[01]$/.test(proxyHops))throw Error('TRUST_PROXY_HOPS must be 0 or 1');app.set('trust proxy',Number(proxyHops));
@@ -424,6 +426,10 @@ app.delete('/api/:module/records/:id/attachments/:attachmentId',async(req,res)=>
  await appendAudit(db,{module:row.module,recordId:row.id,actorId:req.user.id,action:'attachment removed',kind:'record',details:{}});return {removed:true};
 }));
 
+// Manager/admin-only reports use a bounded active-record snapshot and no raw payload in the response.
+app.get('/api/:module/analytics',async(req,res)=>{if(req.user.role==='employee')return fail(res,403,'Manager access required');return dashboardResponse(req,res,async()=>{const query=reportQuery(req.query),module=req.params.module;const rows=await db.prepare('SELECT id,external_key,name,status,assigned_to,payload,created_at,archived_at,version FROM records WHERE module=? AND archived_at IS NULL ORDER BY id DESC LIMIT ?').all(module,reportLimit+1);res.set('Cache-Control','no-store');return buildReport(module,rows,query,kabulDay())})});
+const bulkLimit=createLimiter({limit:20,windowMs:600000});
+app.post('/api/:module/bulk-assignment',attachmentLimit(bulkLimit),async(req,res)=>{if(req.user.role==='employee')return fail(res,403,'Manager access required');return dashboardResponse(req,res,async()=>{const {records,userId}=bulkAssignmentInput(req.body),module=req.params.module;if(userId!==null&&!await eligibleAssignee(userId,module))throw accountError(404,'Active employee not found in this workspace');const selected=[];for(const input of records){const row=await db.prepare('SELECT id,version,assigned_to,archived_at FROM records WHERE id=? AND module=?').get(input.id,module);if(!row||row.archived_at||Number(row.version)!==input.version)throw accountError(409,'Selection changed. Reload records before continuing.');selected.push(row)}let changed=0;for(const row of selected){if(String(row.assigned_to??'')===String(userId??''))continue;const result=await db.prepare('UPDATE records SET assigned_to=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND module=? AND version=? AND archived_at IS NULL').run(userId,row.id,module,row.version);if(!result.changes)throw accountError(409,'Selection changed. Reload records before continuing.');await appendAudit(db,{module,recordId:row.id,actorId:req.user.id,action:userId===null?'unassigned':'assigned',kind:'assignment',details:{changes:[diff('Assignee ID',row.assigned_to==null?null:String(row.assigned_to),userId===null?null:String(userId))]}});changed++}return {ok:true,changed,unchanged:selected.length-changed}})});
 app.get('/api/:module/dashboard',async(req,res)=>dashboardResponse(req,res,async()=>{
  const module=req.params.module,day=kabulDay(),staff=req.user.role==='employee'?null:await db.prepare('SELECT id,name,role,module,active FROM users WHERE module=?').all(module);
  return {day,...dashboardSummary(module,await dashboardRows(module,req.user),staff,day)};
@@ -726,12 +732,12 @@ async function exportPeople(module){
 app.get('/api/:module/export/preview',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
  let selection;try{selection=exportSelection(req)}catch(e){return fail(res,e.httpStatus||400,e.message)}
- const {where,args,filters,fields,format,bom}=selection;
+ return dashboardResponse(req,res,async()=>{const {where,args,filters,fields,format,bom}=selection;
  const total=Number((await db.prepare('SELECT count(*) count FROM records WHERE '+where).get(...args)).count);
  const rows=await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 10').all(...args);
  const people=format==='report'?await exportPeople(req.params.module):new Map();
  const sample=rows.map(r=>{const row=exportRow(r,people);return Object.fromEntries(fields.map(key=>[key,row[key]??'']))});
- res.set('Cache-Control','no-store').json({total,limit:EXPORT_LIMIT,fields,filters,format,bom,sample});
+ res.set('Cache-Control','no-store');return {total,limit:EXPORT_LIMIT,fields,filters,format,bom,sample}});
 });
 app.get('/api/:module/export/history',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
@@ -744,17 +750,17 @@ app.get('/api/:module/export/history',async(req,res)=>{
 app.get('/api/:module/export',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
  let selection;try{selection=exportSelection(req)}catch(e){return fail(res,e.httpStatus||400,e.message)}
- const {where,args,filters,fields,format,bom}=selection,module=req.params.module;
+ let generated;try{generated=await db.transaction(async()=>{await lockAccounts();await verifySession(req);const {where,args,filters,fields,format,bom}=selection,module=req.params.module;
  const records=await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT ?').all(...args,EXPORT_LIMIT+1);
- if(records.length>EXPORT_LIMIT)return fail(res,413,'Export exceeds 10,000 records. Narrow your filters and try again.');
+ if(records.length>EXPORT_LIMIT)throw accountError(413,'Export exceeds 10,000 records. Narrow your filters and try again.');
  const people=format==='report'?await exportPeople(module):new Map();
  const csv=serializeCsv(fields,records.map(r=>exportRow(r,people)),{bom});
  // Audit only generated files, never previews. Store filter metadata, not row contents
  // or potentially sensitive free-text search values.
- const details={count:records.length,format,archive:filters.archive,status:filters.status,assignment:filters.assignment,searchApplied:!!filters.q,bom};
- try{await db.transaction(async()=>{await lockAccounts();await verifySession(req);await appendAudit(db,{module,actorId:req.user.id,action:'export records — '+JSON.stringify(details),kind:'export',details})})}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
+ const details={count:records.length,format,archive:filters.archive,status:filters.status,assignment:filters.assignment,searchApplied:!!filters.q,bom,columnCount:fields.length};
+ await appendAudit(db,{module,actorId:req.user.id,action:'export records — '+JSON.stringify(details),kind:'export',details});return {csv,count:records.length,module,format}})}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
  const date=new Date().toISOString().slice(0,10);
- res.set('Cache-Control','no-store').set('X-Export-Count',String(records.length)).set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+module+'-'+format+'-'+date+'.csv"').send(csv);
+ res.set('Cache-Control','no-store').set('X-Export-Count',String(generated.count)).set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+generated.module+'-'+generated.format+'-'+date+'.csv"').send(generated.csv);
 });
 app.use(apiErrorHandler(monitoring));
 if(process.env.NODE_ENV!=='test'){

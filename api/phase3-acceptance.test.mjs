@@ -69,6 +69,8 @@ test('A04: complete ingestion, durable reports, export and concurrent confirmati
    assert.equal((await preview(module,bad)).status,400,module);
   }
   assert.equal((await request(oldRoute,admin)).data.version,version);
+  const analytics=await request('/'+module+'/analytics?days=7',admin);assert.equal(analytics.status,200);assert.ok(analytics.data.counts.all>=2);assert.ok(analytics.data.current.total>=2);assert.equal(analytics.data.daily.length,7);assert.ok(!Object.hasOwn(analytics.data,'payload'));const quality=await request('/'+module+'/analytics?days=30&issue=unassigned',admin);assert.equal(quality.status,200);assert.ok(quality.data.records.some(r=>r.external_key===newKey));assert.ok(quality.data.records.every(r=>!Object.hasOwn(r,'payload')));
+  const custom=await fetch(base+'/'+module+'/export?format=report&columns=external_key,status&q=A04-',{headers:{Authorization:'Bearer '+admin}});assert.equal(custom.status,200);assert.deepEqual(parseCSV(await custom.text()).headers,['external_key','status']);assert.equal((await request('/'+module+'/export/preview?format=import&columns=external_key',admin)).status,400);
   const exported=await fetch(base+'/'+module+'/export?format=import&q=A04-',{headers:{Authorization:'Bearer '+admin}});assert.equal(exported.status,200);
   const parsed=parseCSV(await exported.text());assert.equal(parsed.rows.length,2,module);
   const newExport=await preview(module,serializeCsv(parsed.headers,parsed.rows.map(row=>Object.fromEntries(parsed.headers.map((key,i)=>[key,row.values[i]])))));assert.equal(newExport.status,200);assert.equal(newExport.data.counts.unchanged,2,module);
@@ -77,7 +79,7 @@ test('A04: complete ingestion, durable reports, export and concurrent confirmati
  const session=await request('/login',null,'POST',{email:'a04@example.test',password:'TemporaryPass2026!',field:'support'});assert.equal(session.status,200);
  const token=session.data.token;assert.equal((await request('/change-password',token,'POST',{currentPassword:'TemporaryPass2026!',newPassword:'PermanentPass2026!'})).status,200);
  const h='external_key,name,channel,description\r\n';
- assert.equal((await preview('support',h+'A,B,Email,C',token)).status,403);assert.equal((await history('support',token)).status,403);
+ assert.equal((await preview('support',h+'A,B,Email,C',token)).status,403);assert.equal((await history('support',token)).status,403);assert.equal((await request('/support/analytics',token)).status,403);
  assert.equal((await fetch(base+'/support/export',{headers:{Authorization:'Bearer '+token}})).status,403);
  const activity=await request('/support/activity?kind=import',admin);assert.equal(activity.status,200);assert.ok(activity.data.events.some(e=>e.meta.jobId&&e.kind==='import'));assert.equal((await request('/support/activity',token)).status,403);
  const before=(await history('support')).data.total;

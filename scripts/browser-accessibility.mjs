@@ -26,6 +26,7 @@ try{
   else if(path==='/overview')payload=Object.fromEntries(keys.map(k=>[k,summary]));
   else if(path==='/users')payload=[];
   else if(path==='/me/notifications')payload={items:[],unread:0};
+  else if(path.endsWith('/analytics')){const days=Number(url.searchParams.get('days')||30);payload={module:'operations',day:'2026-12-06',from:'2026-12-01',previousFrom:'2026-11-01',previousTo:'2026-11-30',current:{total:2,assigned:1,finished:1,overdue:0},previous:{total:1,assigned:0,finished:0,overdue:1},counts:{all:2,assigned:1,finished:1,overdue:0},daily:Array.from({length:days},(_,i)=>({day:'fixture-'+i,count:i===0?2:0})),quality:{invalid:0,unassigned:1,missingDeadline:1},records:[],total:0};}
   else if(path.endsWith('/summary'))payload=summary;
   else if(path.endsWith('/records')||path.endsWith('/dashboard-records'))payload={records:[],total:0,page:1};
   else {return route.fulfill({status:404,json:{error:'Unmocked test route'}})}
@@ -36,7 +37,7 @@ try{
  await page.getByRole('heading',{name:'Organization overview',exact:true}).waitFor();
  const sidebar=page.locator('#workspace-navigation'),main=page.locator('#main-content');
  assert.ok(await sidebar.isVisible());
- await page.getByRole('button',{name:'Notifications',exact:true}).click();const notifications=page.getByRole('dialog',{name:'Notifications'});await notifications.waitFor();await notifications.getByText('No notifications match this filter.').waitFor();await page.keyboard.press('Escape');await notifications.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'Notifications',exact:true}).click();const notifications=page.getByRole('dialog',{name:'Notifications'});await notifications.waitFor();await notifications.getByText('No notifications match this filter.').waitFor();await page.keyboard.press('Escape');await notifications.waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement?.classList.contains('notification-trigger'));
  await page.locator('.skip-main').focus();await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(()=>document.activeElement.id),'main-content');
  const profile=page.locator('.profile-trigger');await profile.click();
@@ -56,6 +57,7 @@ try{
  const box=await sidebar.boundingBox();assert.ok(Math.abs(box.x+box.width-390)<3,'RTL drawer does not open at right edge');
  await sidebar.locator('nav button').nth(1).click();await sidebar.waitFor({state:'hidden'});
  await page.getByRole('heading',{name:'عملیات ساحوی',exact:true}).waitFor();
+ await page.getByRole('button',{name:'تحلیل و کیفیت داده‌ها',exact:true}).click();const analytics=page.locator('.analytics-panel');await analytics.locator('table').waitFor();assert.equal(await analytics.locator('.analytics-chart>div').count(),30);await analytics.getByRole('button',{name:'۷ روز',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.analytics-chart>div').length===7);await page.locator('.tabs[aria-label]').first().getByRole('button').first().click();
  const queues=page.locator('.department-queues');await queues.getByRole('button').first().click();await queues.getByText('سابقه‌ای در این صف نیست.',{exact:true}).waitFor();
  await page.locator('.heading .primary').click();const form=page.getByRole('dialog');await form.waitFor();
  const date=form.locator('.local-date input');await date.fill('۱۴۰۵/۰۷/۳۱');assert.equal(await date.evaluate(el=>el.checkValidity()),false);

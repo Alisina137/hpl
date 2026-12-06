@@ -14,6 +14,7 @@ import {metricLabels,metricTone,dashboardKeys,percent} from './metrics';
 import {recordLayouts,recordText} from '../records/model';
 import {workflowText,scheduleFields} from '../records/calendar-model';
 import {queuesFor} from '../../domain/department-workflows';
+import Analytics from '../analytics/Analytics';
 function MetricTile({lang,label,value,tone='neutral',onPress}){
  const palette=tones[tone]||tones.neutral;
  const body=<><View style={[styles.metricIcon,{backgroundColor:palette.background}]}><NavIcon name={tone==='danger'?'alert':tone==='success'?'check':tone==='progress'?'clock':tone==='assigned'?'team':'records'} color={palette.foreground}/></View><Text style={styles.metricLabel}>{label}</Text><LogicalRow lang={lang}><Text style={styles.metricValue}>{formatNumber(lang,value)}</Text>{onPress&&<Text style={styles.caption}>{isRTL(lang)?'‹':'›'}</Text>}</LogicalRow></>;
@@ -42,6 +43,7 @@ export default function RoleHome({lang,user,workspace,call,switchTab,openWorkspa
  <RouteResult lang={lang} state={state} retry={retry} skeleton={<DashboardSkeleton lang={lang} admin={admin} employee={employee} hasDeadlines={Object.hasOwn(scheduleFields,workspace)}/>}>
  {data&&<><Text style={styles.caption}>{tt('As of')} {formatKabul(lang,data.day,false)} · {tt('Kabul')}</Text>
  <View style={[styles.grid,isRTL(lang)&&{flexDirection:'row-reverse'}]}>{dashboardKeys(user.role,data.hasDeadlines).map(metric=><MetricTile key={metric} lang={lang} label={tt(employee&&metric==='all'?'My assignments':metricLabels[metric])} value={data.counts[metric]} tone={metricTone[metric]} onPress={admin?undefined:()=>navigate(metric)}/>)}{!employee&&<MetricTile lang={lang} label={tt('Active staff')} value={data.staff.active} onPress={()=>switchTab('team')}/>}</View>
+ {!employee&&<Analytics {...{user,workspace,lang,call}} revision={revision+':'+refresh} onOpen={(module,row)=>admin?openWorkspace(module,'all',row.external_key):navigate('all','',row.external_key)}/>}
  {admin?<Section title={tt('Department overview')} caption={tt('Select a department metric to see matching records.')}><WorkspaceCards lang={lang} data={data.departments} openWorkspace={openWorkspace}/></Section>:<>
  <Section title={tt('Department work queues')}><Card style={styles.stack}>{queuesFor(workspace,user.role).map(q=><ActionButton key={q.label} lang={lang} variant="secondary" label={tt(q.label)} onPress={()=>navigate(q.metric,q.status||'')}/>)}</Card></Section>
  <ActionButton variant="secondary" label={workflowText(lang,'Workflow',tr)} onPress={()=>navigate('all')}/>

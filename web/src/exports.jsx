@@ -3,15 +3,16 @@ import {tr,language,isRTL,formatKabul,formatNumber,auditAction,auditValue} from 
 import {Bone,SkeletonRows,SkeletonTable,WorkspaceSkeleton,TimelineSkeleton,SessionSkeleton,ReportSkeleton} from './skeleton.jsx';
 import {Loading,Spinner,BusyLabel} from './loading.jsx';
 import React,{useEffect,useState} from 'react';
+import {reportColumns,selectedColumns,toggleColumn,columnLabel} from '../../mobile/src/features/analytics/model.js';
 const API=import.meta.env.VITE_API_URL||'';
 const emptyFilters={q:'',status:'',assignment:'all',archive:'active'};
 const assignmentLabels={all:'All assignments',mine:'Assigned to me',assigned:'Assigned to anyone',unassigned:'Unassigned'};
 const metaLabels={external_key:'External ID',name:'Name',status:'Status',assigned_to:'Assignee ID',assigned_employee:'Assigned employee',created_at:'Created at',updated_at:'Updated at',archived_at:'Archived at',version:'Version'};
 export function ExportPanel({spec,selected,token,request,currentFilters,revisionKey,lang='en'}){
  const tt=value=>tr(lang,value),num=value=>formatNumber(lang,value);
- const [filters,setFilters]=useState({...emptyFilters}),[format,setFormat]=useState('report'),[bom,setBom]=useState(true),[preview,setPreview]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0),[activityOpen,setActivityOpen]=useState(false);
+ const [filters,setFilters]=useState({...emptyFilters}),[format,setFormat]=useState('report'),[bom,setBom]=useState(true),[preview,setPreview]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0),[activityOpen,setActivityOpen]=useState(false),[columns,setColumns]=useState('');
  useEffect(()=>{setPreview(null);setNotice('')},[revisionKey]);
- const params=new URLSearchParams({...filters,format,bom:bom?'1':'0'}).toString();
+ const params=new URLSearchParams({...filters,format,bom:bom?'1':'0',...(format==='report'&&columns?{columns}:{})}).toString();
  const change=(key,value)=>{setFilters(old=>({...old,[key]:value}));setPreview(null);setNotice('');setError('')};
  const reset=value=>{setFilters({...emptyFilters,...value});setPreview(null);setNotice('');setError('')};
  const inspect=async()=>{setBusy('preview');setError('');setNotice('');setPreview(null);try{setPreview(await request('/'+selected+'/export/preview?'+params))}catch(e){setError(e.message)}finally{setBusy('')}};
@@ -32,6 +33,7 @@ export function ExportPanel({spec,selected,token,request,currentFilters,revision
  <label>{tt("Assignment")}<select disabled={!!busy} value={filters.assignment} onChange={e=>change('assignment',e.target.value)}>{Object.entries(assignmentLabels).map(([key,label])=><option key={key} value={key}>{tt(label)}</option>)}</select></label>
  <label>{tt("Search name or ID")}<input disabled={!!busy} value={filters.q} maxLength={100} placeholder={tt("Optional search")} onChange={e=>change('q',e.target.value)}/></label>
  <label>{tt("CSV format")}<select disabled={!!busy} value={format} onChange={e=>{setFormat(e.target.value);setPreview(null);setNotice('')}}><option value="report">{tt("Full report — ownership and timestamps")}</option><option value="import">{tt("Import-compatible columns")}</option></select></label>
+ {format==='report'&&<details className="transfer-rules"><summary>{tt('Select report columns')}</summary><div className="analytics-columns">{reportColumns(selected).map(k=><label key={k}><input type="checkbox" disabled={!!busy} checked={selectedColumns(selected,columns).includes(k)} onChange={()=>{setColumns(v=>toggleColumn(selected,v,k));setPreview(null);setNotice('')}}/>{tt(columnLabel(selected,k))}</label>)}</div><button className="secondary" disabled={!!busy} onClick={()=>{setColumns('');setPreview(null)}}>{tt('All columns')}</button></details>}
  <label className="export-bom"><input type="checkbox" disabled={!!busy} checked={bom} onChange={e=>{setBom(e.target.checked);setPreview(null);setNotice('')}}/>{tt("Include UTF-8 BOM (Excel compatibility)")}</label>
  </div><details className="transfer-rules"><summary>{tt("CSV safety & compatibility")}</summary><div className="hint">{tt("Spreadsheet protection is always enabled. Formula-like text is prefixed with an apostrophe in the exported file, without changing database values. Import-compatible columns omit audit metadata; archived records must still be restored before reimporting.")}</div></details>
  <div className="import-toolbar transfer-export-actions"><button className="primary" disabled={!!busy} onClick={inspect}><BusyLabel busy={busy==='preview'} label={tt("Preparing preview…")}>{tt("Preview export")}</BusyLabel></button><button className="secondary" disabled={busy||!preview||preview.total>preview.limit} onClick={download}><BusyLabel busy={busy==='download'} label={tt("Downloading…")}>{tt("↓ Download CSV")}</BusyLabel></button></div>

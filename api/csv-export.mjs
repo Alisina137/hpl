@@ -18,7 +18,11 @@ export function exportFields(module,format){
 export function exportOptions(module,query){
  const format=String(query.format||'report'),bom=String(query.bom??'1');
  if(!['0','1'].includes(bom))throw Error('Invalid encoding option');
- return {format,bom:bom==='1',fields:exportFields(module,format)};
+ const allowed=exportFields(module,format),columns=query.columns??'';
+ if(typeof columns!=='string'||columns.length>2000)throw Error('Invalid export columns');
+ const fields=columns?columns.split(','):allowed;
+ if(columns&&(format!=='report'||new Set(fields).size!==fields.length||fields.some(k=>!allowed.includes(k))))throw Error('Invalid export columns');
+ return {format,bom:bom==='1',fields};
 }
 export function exportRow(row,people){
  const payload=JSON.parse(row.payload);

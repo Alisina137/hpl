@@ -38,7 +38,7 @@ export function auditView(row,user){
  const employee=user.role==='employee',self=String(row.actor_id)===String(user.id),details=parseDetails(row.change_details),kind=row.kind||row.event_kind||'other';
  const changes=Array.isArray(details.changes)?details.changes:[];
  const visibleChanges=employee?changes.filter(c=>['Status','Archived'].includes(c.field)):changes;
- const meta=employee?{}:Object.fromEntries(['accountId','jobId','count','inserted','updated','unchanged','rejected','superseded','format','archive','status','assignment','searchApplied','bom','releasedAssignments','passwordReset','reasonRecorded'].filter(k=>Object.hasOwn(details,k)).map(k=>[k,details[k]]));
+ const meta=employee?{}:Object.fromEntries(['accountId','jobId','count','inserted','updated','unchanged','rejected','superseded','format','archive','status','assignment','searchApplied','bom','columnCount','releasedAssignments','passwordReset','reasonRecorded'].filter(k=>Object.hasOwn(details,k)).map(k=>[k,details[k]]));
  return {id:Number(row.id),module:row.module,record_id:row.record_id==null?null:Number(row.record_id),external_key:row.external_key??null,kind,action:safeAction(row.action,row.module),actor:employee?(self?'You':'Staff member'):(row.actor_name||row.actor),actor_id:employee?null:row.actor_id,actor_role:employee?null:row.actor_role??null,actor_snapshot:employee?false:row.actor_name!=null,created_at:row.created_at,changes:visibleChanges,meta,legacy:row.change_details==null};
 }
 export function auditDate(value,end=false){
