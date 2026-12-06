@@ -26,7 +26,7 @@ try{
   else if(path==='/overview')payload=Object.fromEntries(keys.map(k=>[k,summary]));
   else if(path==='/users')payload=[];
   else if(path==='/me/notifications')payload={items:[],unread:0};
-  else if(path.endsWith('/analytics')){const days=Number(url.searchParams.get('days')||30);payload={module:'operations',day:'2026-12-06',from:'2026-12-01',previousFrom:'2026-11-01',previousTo:'2026-11-30',current:{total:2,assigned:1,finished:1,overdue:0},previous:{total:1,assigned:0,finished:0,overdue:1},counts:{all:2,assigned:1,finished:1,overdue:0},daily:Array.from({length:days},(_,i)=>({day:'fixture-'+i,count:i===0?2:0})),quality:{invalid:0,unassigned:1,missingDeadline:1},records:[],total:0}};
+  else if(path.endsWith('/analytics')){const days=Number(url.searchParams.get('days')||30);payload={module:'operations',day:'2026-12-06',from:'2026-12-01',previousFrom:'2026-11-01',previousTo:'2026-11-30',current:{total:2,assigned:1,finished:1,overdue:0},previous:{total:1,assigned:0,finished:0,overdue:1},counts:{all:2,assigned:1,finished:1,overdue:0},daily:Array.from({length:days},(_,i)=>({day:'fixture-'+i,count:i===0?2:0})),quality:{invalid:0,unassigned:1,missingDeadline:1},records:[],total:0};}
   else if(path.endsWith('/summary'))payload=summary;
   else if(path.endsWith('/records')||path.endsWith('/dashboard-records'))payload={records:[],total:0,page:1};
   else {return route.fulfill({status:404,json:{error:'Unmocked test route'}})}
