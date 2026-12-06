@@ -8,7 +8,7 @@ export function templateCsv(module){if(!Object.hasOwn(modules,module))throw Erro
 export function requiredColumns(module){return ['external_key','name',...(requiredFields[module]||[])]}
 export function importConfirmation(csv,sourceName,preview){if(!validateCsvInput(csv)||!preview||!/^[a-f0-9]{64}$/.test(preview.previewToken)||!/^[a-f0-9]{32}$/.test(preview.jobId)||!preview.counts||!['inserted','updated','unchanged'].every(k=>Number.isSafeInteger(preview.counts[k])&&preview.counts[k]>=0)||!(preview.counts.inserted+preview.counts.updated+preview.counts.unchanged>0))return null;return {csv,sourceName,previewToken:preview.previewToken,jobId:preview.jobId}}
 export function historyRows(history,tab){return tab==='imports'?(Array.isArray(history?.jobs)?history.jobs:[]):tab==='exports'?(Array.isArray(history?.events)?history.events:[]):[]}
-export const initialExport=Object.freeze({q:'',status:'',archive:'active',assignment:'all',format:'report',bom:true});
+export const initialExport=Object.freeze({q:'',status:'',archive:'active',assignment:'all',format:'report',bom:true,columns:''});
 export function exportPath(module,filters,preview=false){const f={...filters,bom:filters.bom?'1':'0'};return '/'+module+'/export'+(preview?'/preview':'')+'?'+Object.entries(f).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&')}
 export function safeFileName(value){return String(value).replace(/[^A-Za-z0-9._-]/g,'_').replace(/^\.+/,'').slice(0,100)||'export.csv'}
 export const transferMessages=Object.freeze({
