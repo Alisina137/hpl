@@ -12,7 +12,7 @@ import {modules,keys,statusChoices,requiresReason,normalizeSerial} from './modul
 import {validateRow} from './importer.mjs';
 import {buildImportPlan,publicPreview} from './import-preview.mjs';
 import {recordFilters} from './record-filters.mjs';
-import {mobileRecordQuery,filterMobileRows} from './mobile-records.mjs';
+import {mobileRecordQuery,filterMobileRows,metricSql} from './mobile-records.mjs';
 import {calendarQuery,monthSchedule} from './mobile-calendar.mjs';
 import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs';
 import {auditKinds,kindSQL,diff,recordChanges,accountChanges,appendAudit,auditView,auditDate,accountSubjectMatches} from './audit.mjs';
@@ -174,10 +174,11 @@ app.post('/api/users',async(req,res)=>{
  if(typeof name!=='string'||!name.trim()||name.trim().length>120||typeof email!=='string'||email.trim().length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||!validPassword(password))return fail(res,400,'Name, valid email and password (10 characters minimum, 72 UTF-8 bytes maximum) required');
  if(req.user.role==='manager'&&(role!=='employee'||module!==req.user.module))return fail(res,403,'Managers can only add employees to their workspace');
  if(!['admin','manager','employee'].includes(role)||(role!=='admin'&&!Object.hasOwn(modules,module)))return fail(res,400,'Invalid role or workspace');
+ const passwordHash=await bcrypt.hash(password,12);
  try{
   const result=await db.transaction(async()=>{
    await lockAccounts();await verifySession(req);
-   const inserted=await db.prepare('INSERT INTO users(name,email,password_hash,role,module,must_change_password) VALUES(?,?,?,?,?,1)').run(name.trim(),email.trim().toLowerCase(),bcrypt.hashSync(password,12),role,role==='admin'?null:module);
+   const inserted=await db.prepare('INSERT INTO users(name,email,password_hash,role,module,must_change_password) VALUES(?,?,?,?,?,1)').run(name.trim(),email.trim().toLowerCase(),passwordHash,role,role==='admin'?null:module);
    const user=await db.prepare('SELECT * FROM users WHERE id=?').get(inserted.lastInsertRowid);
    await accountAudit(req.user,user,'created',{role:user.role,module:user.module});
    return publicUser(user);
@@ -203,6 +204,7 @@ app.patch('/api/users/:id',async(req,res)=>{
  if(Object.hasOwn(body,'active')&&typeof body.active!=='boolean')return fail(res,400,'Invalid account status');
  if(Object.hasOwn(body,'password')&&!validPassword(body.password))return fail(res,400,'Password must contain at least 10 characters and at most 72 UTF-8 bytes');
  if(Object.hasOwn(body,'role')&&!['admin','manager','employee'].includes(body.role))return fail(res,400,'Invalid role');
+ const replacementHash=Object.hasOwn(body,'password')?await bcrypt.hash(body.password,12):null;
  try{
   const result=await db.transaction(async()=>{
    await lockAccounts();await verifySession(req);
@@ -220,7 +222,7 @@ app.patch('/api/users/:id',async(req,res)=>{
    }
    const revoke=accessChanged||!active||reset;
    const released=(!active||accessChanged)?await releaseAssignments(target,req.user):0;
-   const changed=await db.prepare('UPDATE users SET role=?,module=?,active=?,password_hash=?,must_change_password=?,account_version=account_version+1 WHERE id=? AND account_version=?').run(role,module,active?1:0,reset?bcrypt.hashSync(body.password,12):target.password_hash,reset?1:target.must_change_password,target.id,body.account_version);
+   const changed=await db.prepare('UPDATE users SET role=?,module=?,active=?,password_hash=?,must_change_password=?,account_version=account_version+1 WHERE id=? AND account_version=?').run(role,module,active?1:0,reset?replacementHash:target.password_hash,reset?1:target.must_change_password,target.id,body.account_version);
    if(!changed.changes)throw accountError(409,'Account changed; reload member details');
    if(revoke)await db.prepare('DELETE FROM sessions WHERE user_id=?').run(target.id);
    const current=await db.prepare('SELECT * FROM users WHERE id=?').get(target.id);
@@ -379,9 +381,11 @@ app.get('/api/:module/dashboard-records',async(req,res)=>{
  return dashboardResponse(req,res,async()=>{
   const day=kabulDay(),query={...req.query,archive:'active',assignment:req.user.role==='employee'?'mine':'all'};
   let selection;try{selection=recordFilters(module,query,req.user)}catch(e){throw accountError(e.httpStatus||400,e.message)}
-  const rows=await db.prepare('SELECT * FROM records WHERE '+selection.where+' ORDER BY updated_at DESC,id DESC').all(...selection.args);
-  const matches=rows.filter(row=>classify(module,row,day)[metric]),total=matches.length,page=Math.min(1000,Math.max(1,Number.parseInt(req.query.page,10)||1));
-  return {day,metric,total,page,records:matches.slice((page-1)*20,page*20).map(row=>recordView(row,module,req.user.role))};
+  const page=Math.min(1000,Math.max(1,Number.parseInt(req.query.page,10)||1)),offset=(page-1)*20,fast=metricSql(module,metric);
+  let total,rows;
+  if(fast){const where=selection.where+' AND '+fast.where,args=[...selection.args,...fast.args];total=Number((await db.prepare('SELECT count(*) count FROM records WHERE '+where).get(...args)).count);rows=await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?').all(...args,offset)}
+  else{const scoped=await db.prepare('SELECT * FROM records WHERE '+selection.where+' ORDER BY updated_at DESC,id DESC').all(...selection.args);const matches=scoped.filter(row=>classify(module,row,day)[metric]);total=matches.length;rows=matches.slice(offset,offset+20)}
+  return {day,metric,total,page,records:rows.map(row=>recordView(row,module,req.user.role))};
  });
 });
 

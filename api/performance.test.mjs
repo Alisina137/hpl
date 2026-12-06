@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {performance} from 'node:perf_hooks';
 import {modules} from './modules.mjs';
+import {classify} from './mobile-dashboard.mjs';
 import {recordFilters} from './record-filters.mjs';
 import {reportExpired,retentionDays} from './retention.mjs';
 test('report retention boundary and configurable default',()=>{
@@ -54,6 +55,13 @@ test('5,000 fictitious records: scoped authenticated 20-record API pages and ind
    await list('/'+module+'/records?q=Fictitious',admin);
   }
   for(let j=0;j<5;j++){const data=await list('/operations/records?assignment=mine',worker);assert.ok(data.records.every(r=>String(r.assigned_to)===String(employee.id)))}
+  // Common mobile queues use SQL pagination; verify realistic fixture totals and page size.
+  for(const metric of ['all','outstanding','finished','inProgress']){
+   const path='/operations/mobile-records?metric='+metric+'&view=records';
+   const expected=db.prepare("SELECT * FROM records WHERE module='operations' AND archived_at IS NULL").all().filter(r=>classify('operations',r,'2026-12-06')[metric]).length;
+   const data=await (await fetch(base+path,{headers:{Authorization:'Bearer '+worker}})).json();
+   assert.equal(data.total,expected);assert.equal(data.records.length,Math.min(expected,20));
+  }
   const denied=await fetch(base+'/support/records',{headers:{Authorization:'Bearer '+worker}});assert.equal(denied.status,403);
   samples.sort((a,b)=>a-b);const p95=samples[Math.ceil(samples.length*.95)-1],max=samples.at(-1);
   console.log('PERFORMANCE '+JSON.stringify({records:5000,samples:samples.length,p50Ms:+samples[Math.floor(samples.length/2)].toFixed(2),p95Ms:+p95.toFixed(2),maxMs:+max.toFixed(2)}));

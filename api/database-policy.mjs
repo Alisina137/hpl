@@ -25,3 +25,6 @@ export const integritySql=`SELECT
  (SELECT count(*) FROM records r LEFT JOIN users u ON r.assigned_to=u.id WHERE r.assigned_to IS NOT NULL AND u.id IS NULL) AS orphan_assignments,
  (SELECT count(*) FROM record_attachments a LEFT JOIN records r ON a.record_id=r.id WHERE r.id IS NULL) AS orphan_attachments,
  (SELECT count(*) FROM sessions s LEFT JOIN users u ON s.user_id=u.id WHERE u.id IS NULL) AS orphan_sessions`;
+
+// A truly empty new database needs initialization, not a pre-migration data backup.
+export function migrationApprovalRequired(pending,hasLedger,hasExistingRelations){return pending.length>0&&(hasLedger||hasExistingRelations)}

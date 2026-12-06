@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
-import {directDatabaseUrl,pendingMigrations,schemaVersion} from './database-policy.mjs';
+import {directDatabaseUrl,pendingMigrations,schemaVersion,migrationApprovalRequired} from './database-policy.mjs';
 const url=directDatabaseUrl(process.env.DATABASE_URL);
 const pool=new pg.Pool({connectionString:url.toString(),max:1,connectionTimeoutMillis:10000});
 try{
@@ -13,8 +13,11 @@ try{
    const before=exists.rows[0].ledger?await versions():[];
    const pending=pendingMigrations(before);
    // Do not silently initialize an untracked existing installation.
-   if(!exists.rows[0].ledger){const old=await client.query("SELECT to_regclass('public.users') AS users,to_regclass('public.records') AS records");if(old.rows[0].users||old.rows[0].records)throw Error('Existing tables lack a migration ledger; inspect and back up before adopting')}
-   if(pending.length&&process.env.HPL_MIGRATION_APPROVED!=='yes')throw Error('Pending migrations require a verified backup and HPL_MIGRATION_APPROVED=yes');
+   const hasLedger=Boolean(exists.rows[0].ledger);
+   const old=hasLedger?null:await client.query("SELECT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f','S')) AS present");
+   const hasExistingRelations=Boolean(old?.rows[0].present);
+   if(!hasLedger&&hasExistingRelations)throw Error('Existing relations lack a migration ledger; inspect and back up before adopting');
+   if(migrationApprovalRequired(pending,hasLedger,hasExistingRelations)&&process.env.HPL_MIGRATION_APPROVED!=='yes')throw Error('Pending migrations require a verified backup and HPL_MIGRATION_APPROVED=yes');
    for(const {version,file} of pending){
     const sql=await readFile(new URL('./'+file,import.meta.url),'utf8');
     // Initial schema file already owns its transaction.

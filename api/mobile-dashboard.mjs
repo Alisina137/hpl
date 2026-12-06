@@ -1,19 +1,20 @@
 import {modules} from './modules.mjs';
 export const deadlineFields=Object.freeze({operations:'planned_date',logistics:'expected_date',recruitment:'interview_date'});
-const finished={operations:['Completed'],logistics:['Delivered'],recruitment:['Hired','Rejected'],inventory:['Retired'],support:['Resolved','Closed']};
-const progressing={operations:['In progress'],logistics:['In transit'],recruitment:['Screening','Interview'],inventory:['Assigned','Maintenance'],support:['Investigating']};
+export const finishedStatuses={operations:['Completed'],logistics:['Delivered'],recruitment:['Hired','Rejected'],inventory:['Retired'],support:['Resolved','Closed']};
+export const progressingStatuses={operations:['In progress'],logistics:['In transit'],recruitment:['Screening','Interview'],inventory:['Assigned','Maintenance'],support:['Investigating']};
 export const dashboardFilters=Object.freeze(['all','assigned','unassigned','outstanding','finished','inProgress','dueToday','overdue','upcoming','attention']);
+const kabulDateFormatter=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kabul',year:'numeric',month:'2-digit',day:'2-digit'});
 export function kabulDay(now=new Date()){
- const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kabul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(x=>[x.type,x.value]));
+ const p=Object.fromEntries(kabulDateFormatter.formatToParts(now).map(x=>[x.type,x.value]));
  return p.year+'-'+p.month+'-'+p.day;
 }
 function daysAfter(day,n){return new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10)}
 function validDate(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;const d=new Date(value+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value?value:null}
 export function classify(module,row,day){
  const payload=typeof row.payload==='string'?JSON.parse(row.payload):row.payload||{};
- const done=finished[module].includes(row.status),active=!done,deadline=validDate(payload[deadlineFields[module]]);
+ const done=finishedStatuses[module].includes(row.status),active=!done,deadline=validDate(payload[deadlineFields[module]]);
  const dueToday=active&&deadline===day,overdue=active&&!!deadline&&deadline<day,upcoming=active&&!!deadline&&deadline>day&&deadline<=daysAfter(day,7);
- return {all:true,assigned:row.assigned_to!=null,unassigned:row.assigned_to==null,outstanding:active,finished:done,inProgress:active&&progressing[module].includes(row.status),dueToday,overdue,upcoming,attention:active&&(overdue||payload.priority==='High'||row.status==='Exception'||module==='inventory'&&row.status==='Maintenance'),deadline};
+ return {all:true,assigned:row.assigned_to!=null,unassigned:row.assigned_to==null,outstanding:active,finished:done,inProgress:active&&progressingStatuses[module].includes(row.status),dueToday,overdue,upcoming,attention:active&&(overdue||payload.priority==='High'||row.status==='Exception'||module==='inventory'&&row.status==='Maintenance'),deadline};
 }
 export function dashboardSummary(module,rows,staff,day){
  const counts=Object.fromEntries(dashboardFilters.map(key=>[key,0])),statuses=Object.fromEntries(modules[module].statuses.map(key=>[key,0])),workload=new Map();

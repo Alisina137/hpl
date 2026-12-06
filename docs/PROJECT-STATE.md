@@ -230,3 +230,6 @@
 
 ### Phase 8B — Database security and recovery
 - Live Neon audit and isolated recovery branch clone verified matching schema 10/counts and no orphan references; clone compute suspended. New direct-connection migration ledger guard, explicit approval for pending migrations, read-only audit and encrypted PostgreSQL logical backup/verification commands. Corrected stale Phase 8A production SQLite test to expect fail-closed startup. No live database writes, role changes, migrations or mobile runtime changes. See docs/PHASE-8B-RECOVERY.md for operator backup, least-privilege rollout and restore runbook; independent dump and full restore remain pending.
+
+### Phase 8C — Hosting and backend performance
+- Render/Neon read-only baseline: single free instance, both Ohio region, sparse CPU/memory measurements, no HTTP latency samples. SQL pagination for six payload-independent mobile/dashboard queues, existing scope/semantics retained; reuse Kabul formatter and move bcrypt hashing outside global account lock. Fresh empty PostgreSQL initialization permitted while keeping migration approval guard for existing installations, fixing prior CI setup failures. Extended unit/5,000-record fixture coverage. No live data, schema, plan or native changes. See docs/PHASE-8C-PERFORMANCE.md. Actual device/production latency measurement pending.

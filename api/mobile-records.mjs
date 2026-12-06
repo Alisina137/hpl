@@ -2,7 +2,7 @@ import {recordLayouts,recordSorts,matchesRecord} from '../mobile/src/features/re
 import {scheduleFields,isIsoDay} from '../mobile/src/features/records/calendar-model.js';
 import {matchesSchedule} from './mobile-calendar.mjs';
 import {recordFilters} from './record-filters.mjs';
-import {classify,dashboardFilters} from './mobile-dashboard.mjs';
+import {classify,dashboardFilters,finishedStatuses,progressingStatuses} from './mobile-dashboard.mjs';
 const orders=Object.freeze({recent:'updated_at DESC,id DESC',oldest:'updated_at ASC,id ASC',name:'LOWER(name) ASC,id ASC'});
 export function mobileRecordQuery(module,query,user){
  if(!Object.hasOwn(recordLayouts,module))throw Error('Unknown workspace');
@@ -24,7 +24,20 @@ export function mobileRecordQuery(module,query,user){
   if(user.role!=='admin'&&(user.role!=='manager'||user.module!==module))throw Object.assign(Error('Manager access required'),{httpStatus:403});
   selection.where+=' AND assigned_to=?';selection.args.push(Number(assigneeId));
  }
+ // Push payload-independent metrics into SQL so common queues use indexed
+ // counts and LIMIT/OFFSET. Keep the JS classifier for deadline/priority/search
+ // semantics (including Unicode normalization) and existing permission scope.
+ const sqlMetric=metricSql(module,metric);
+ if(sqlMetric){selection.where+=' AND '+sqlMetric.where;selection.args.push(...sqlMetric.args)}
  const page=Math.min(1000,Math.max(1,Number.parseInt(query.page,10)||1));
- return {...selection,q,fieldValue,metric,date,order:orders[sort],page,scan:!!(q.trim()||fieldValue.trim()||metric||date)};
+ return {...selection,q,fieldValue,metric,date,order:orders[sort],page,scan:!!(q.trim()||fieldValue.trim()||metric&&!sqlMetric||date)};
 }
 export function filterMobileRows(module,rows,query,day){return rows.filter(row=>matchesRecord(module,row,query.q,query.fieldValue)&&matchesSchedule(module,row,query.date)&&(!query.metric||classify(module,row,day)[query.metric]))}
+
+export function metricSql(module,metric){
+ if(!metric||metric==='all')return {where:'1=1',args:[]};
+ if(metric==='assigned'||metric==='unassigned')return {where:metric==='assigned'?'assigned_to IS NOT NULL':'assigned_to IS NULL',args:[]};
+ const statuses=metric==='outstanding'||metric==='finished'?finishedStatuses[module]:metric==='inProgress'?progressingStatuses[module]:null;
+ if(!statuses)return null;
+ return {where:'status '+(metric==='outstanding'?'NOT IN':'IN')+' ('+statuses.map(()=>'?').join(',')+')',args:[...statuses]};
+}
