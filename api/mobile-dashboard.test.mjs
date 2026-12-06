@@ -88,6 +88,8 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   assert.equal((await get('/operations/scan-lookup?code=D',worker)).matches.length,0);
   await get('/operations/scan-lookup?code='+encodeURIComponent('https://example.test'),worker,400);
   await send(path,worker,'PATCH',{version:3,name:'Forbidden'},403);
+  const unchangedNote=await get(path,worker);
+  await send(path,worker,'PATCH',{version:3,field_note:' '+(unchangedNote.payload.field_note||'')+' '},400);
   await send(path+'/archive',worker,'POST',{version:3,reason:'Forbidden'},403);
   await send(path+'/archive',boss,'POST',{version:3,reason:''},400);
   await send(path+'/archive',boss,'POST',{version:3,reason:'Fixture completed'},200);

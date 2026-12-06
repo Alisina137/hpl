@@ -489,7 +489,7 @@ app.patch('/api/:module/records/:id',async(req,res)=>{
   if(!req.body||Object.keys(req.body).some(key=>!['status','version','field_note'].includes(key))||(!Object.hasOwn(req.body,'status')&&!Object.hasOwn(req.body,'field_note')))return fail(res,403,'Employees may update status and field note only');
   const requested=req.body.status??current.status;
   if(requested!==current.status&&!statusChoices(module,current.status,req.user.role).includes(requested))return fail(res,400,'Choose the next status in the workflow');
-  if(requested===current.status&&(!Object.hasOwn(req.body,'field_note')||req.body.field_note===JSON.parse(current.payload).field_note))return fail(res,400,'Choose a new status or change the field note');
+  if(requested===current.status&&(!Object.hasOwn(req.body,'field_note')||typeof req.body.field_note==='string'&&req.body.field_note.trim()===String(JSON.parse(current.payload).field_note??'').trim()))return fail(res,400,'Choose a new status or change the field note');
  }
  if(Object.hasOwn(req.body||{},'field_note')&&(typeof req.body.field_note!=='string'||req.body.field_note.length>1000))return fail(res,400,'Field note must contain at most 1000 characters');
  const nextStatus=req.body?.status??current.status;
