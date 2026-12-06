@@ -49,7 +49,7 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   const dayList=await get('/operations/mobile-records?date='+today+'&assignment=all',worker);assert.equal(dayList.total,1);assert.equal(dayList.records[0].external_key,'A');
   assert.equal((await get('/operations/mobile-records?date='+today,boss)).total,3);
   await get('/support/mobile-calendar?month='+today.slice(0,7),boss,403);
-  await get('/inventory/mobile-calendar?month='+today.slice(0,7),admin,400);
+  assert.deepEqual((await get('/inventory/mobile-calendar?month='+today.slice(0,7),admin)).days,{});
   await get('/operations/mobile-calendar?month=2026-13',boss,400);
   await get('/operations/mobile-records?date=2026-02-30',boss,400);
   const dept=await get('/operations/dashboard',boss);assert.equal(dept.counts.all,5);assert.equal(dept.counts.unassigned,1);assert.equal(dept.staff.employees,2);assert.equal(dept.workload[0].outstanding,2);

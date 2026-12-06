@@ -1,10 +1,10 @@
 // Explicit mobile card/search fields; identical semantics on server and client.
 export const recordLayouts=Object.freeze({
- operations:{icon:'work',fields:['location','planned_date','priority'],filter:{key:'priority',label:'Priority',options:['Low','Normal','High']}},
- logistics:{icon:'truck',fields:['origin','destination','expected_date','tracking_reference','driver'],filter:{key:'driver',label:'Driver'}},
- recruitment:{icon:'team',fields:['position','interview_date','source'],filter:{key:'position',label:'Position'}},
- inventory:{icon:'package',fields:['serial','location','holder','category','acquisition_date'],filter:{key:'category',label:'Category'}},
- support:{icon:'headset',fields:['channel','priority','description'],filter:{key:'channel',label:'Channel',options:['Email','Phone','In person','Web','Chat','Other']}}
+ operations:{icon:'work',fields:['location','planned_date','priority','task_type'],filter:{key:'priority',label:'Priority',options:['Low','Normal','High']}},
+ logistics:{icon:'truck',fields:['origin','destination','expected_date','tracking_reference','driver','transport_mode','dispatch_date'],filter:{key:'driver',label:'Driver'}},
+ recruitment:{icon:'team',fields:['position','interview_date','source','employment_type','application_date'],filter:{key:'position',label:'Position'}},
+ inventory:{icon:'package',fields:['serial','location','holder','category','acquisition_date','asset_model','asset_condition','maintenance_due'],filter:{key:'category',label:'Category'}},
+ support:{icon:'headset',fields:['channel','priority','description','case_category','resolution_due'],filter:{key:'channel',label:'Channel',options:['Email','Phone','In person','Web','Chat','Other']}}
 });
 export const recordSorts=Object.freeze([['recent','Newest first'],['oldest','Oldest first'],['name','Name A–Z']]);
 export const defaultRecordOptions=Object.freeze({assignment:'all',sort:'recent',fieldValue:'',archive:'active',date:'',assigneeId:'',assigneeName:''});

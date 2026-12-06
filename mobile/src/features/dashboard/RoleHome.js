@@ -12,7 +12,8 @@ import {Card,ActionButton,LogicalRow,StatusBadge,EmptyState} from '../../compone
 import NavIcon from '../../navigation/NavIcon';
 import {metricLabels,metricTone,dashboardKeys,percent} from './metrics';
 import {recordLayouts,recordText} from '../records/model';
-import {workflowText} from '../records/calendar-model';
+import {workflowText,scheduleFields} from '../records/calendar-model';
+import {queuesFor} from '../../domain/department-workflows';
 function MetricTile({lang,label,value,tone='neutral',onPress}){
  const palette=tones[tone]||tones.neutral;
  const body=<><View style={[styles.metricIcon,{backgroundColor:palette.background}]}><NavIcon name={tone==='danger'?'alert':tone==='success'?'check':tone==='progress'?'clock':tone==='assigned'?'team':'records'} color={palette.foreground}/></View><Text style={styles.metricLabel}>{label}</Text><LogicalRow lang={lang}><Text style={styles.metricValue}>{formatNumber(lang,value)}</Text>{onPress&&<Text style={styles.caption}>{isRTL(lang)?'‹':'›'}</Text>}</LogicalRow></>;
@@ -38,10 +39,11 @@ export default function RoleHome({lang,user,workspace,call,switchTab,openWorkspa
  const state=useRemote(admin?'/mobile-dashboard':'/'+workspace+'/dashboard',call,revision+':'+refresh),retry=()=>setRefresh(v=>v+1),data=state.data;
  const navigate=(metric='all',status='',search='')=>openFiltered({metric,status,search});
  return <Page lang={lang} title={tt(admin?'Organization overview':employee?'My work overview':'Department overview')} description={admin?tt('One operational picture across all five departments.'):user.name+' · '+tt(modules[workspace]?.label)} loading={state.loading} refresh={retry}>
- <RouteResult lang={lang} state={state} retry={retry} skeleton={<DashboardSkeleton lang={lang} admin={admin} employee={employee} hasDeadlines={['operations','logistics','recruitment'].includes(workspace)}/>}>
+ <RouteResult lang={lang} state={state} retry={retry} skeleton={<DashboardSkeleton lang={lang} admin={admin} employee={employee} hasDeadlines={Object.hasOwn(scheduleFields,workspace)}/>}>
  {data&&<><Text style={styles.caption}>{tt('As of')} {formatKabul(lang,data.day,false)} · {tt('Kabul')}</Text>
  <View style={[styles.grid,isRTL(lang)&&{flexDirection:'row-reverse'}]}>{dashboardKeys(user.role,data.hasDeadlines).map(metric=><MetricTile key={metric} lang={lang} label={tt(employee&&metric==='all'?'My assignments':metricLabels[metric])} value={data.counts[metric]} tone={metricTone[metric]} onPress={admin?undefined:()=>navigate(metric)}/>)}{!employee&&<MetricTile lang={lang} label={tt('Active staff')} value={data.staff.active} onPress={()=>switchTab('team')}/>}</View>
  {admin?<Section title={tt('Department overview')} caption={tt('Select a department metric to see matching records.')}><WorkspaceCards lang={lang} data={data.departments} openWorkspace={openWorkspace}/></Section>:<>
+ <Section title={tt('Department work queues')}><Card style={styles.stack}>{queuesFor(workspace,user.role).map(q=><ActionButton key={q.label} lang={lang} variant="secondary" label={tt(q.label)} onPress={()=>navigate(q.metric,q.status||'')}/>)}</Card></Section>
  <ActionButton variant="secondary" label={workflowText(lang,'Workflow',tr)} onPress={()=>navigate('all')}/>
  <Section title={tt('Status distribution')}><StatusDistribution lang={lang} data={data} onStatus={status=>navigate('all',status)}/></Section>
  {!employee&&<><Card style={styles.stack}><LogicalRow lang={lang}><Text style={styles.name}>{tt('Assignment coverage')}</Text><Text style={styles.number}>{formatNumber(lang,percent(data.counts.assigned,data.counts.all))}%</Text></LogicalRow><Progress value={data.counts.assigned} total={data.counts.all} color={colors.primary} lang={lang}/><Text style={styles.caption}>{formatNumber(lang,data.counts.assigned)} / {formatNumber(lang,data.counts.all)} {tt('Assigned records')}</Text><ActionButton variant="secondary" label={tt('Unassigned')} onPress={()=>navigate('unassigned')}/></Card>

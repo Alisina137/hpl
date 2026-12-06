@@ -27,7 +27,7 @@ try{
   else if(path==='/users')payload=[];
   else if(path==='/me/notifications')payload={items:[],unread:0};
   else if(path.endsWith('/summary'))payload=summary;
-  else if(path.endsWith('/records'))payload={records:[],total:0,page:1};
+  else if(path.endsWith('/records')||path.endsWith('/dashboard-records'))payload={records:[],total:0,page:1};
   else {return route.fulfill({status:404,json:{error:'Unmocked test route'}})}
   return route.fulfill({json:payload});
  });
@@ -56,6 +56,7 @@ try{
  const box=await sidebar.boundingBox();assert.ok(Math.abs(box.x+box.width-390)<3,'RTL drawer does not open at right edge');
  await sidebar.locator('nav button').nth(1).click();await sidebar.waitFor({state:'hidden'});
  await page.getByRole('heading',{name:'عملیات ساحوی',exact:true}).waitFor();
+ const queues=page.locator('.department-queues');await queues.getByRole('button').first().click();await queues.getByText('سابقه‌ای در این صف نیست.',{exact:true}).waitFor();
  await page.locator('.heading .primary').click();const form=page.getByRole('dialog');await form.waitFor();
  const date=form.locator('.local-date input');await date.fill('۱۴۰۵/۰۷/۳۱');assert.equal(await date.evaluate(el=>el.checkValidity()),false);
  await date.fill('۱۴۰۵/۰۹/۱۴');assert.equal(await date.evaluate(el=>el.checkValidity()),true);

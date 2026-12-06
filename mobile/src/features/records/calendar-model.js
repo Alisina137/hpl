@@ -1,5 +1,5 @@
 // Calendar dates are civil dates; UTC arithmetic avoids device timezone shifts.
-export const scheduleFields=Object.freeze({operations:'planned_date',logistics:'expected_date',recruitment:'interview_date'});
+export const scheduleFields=Object.freeze({operations:'planned_date',logistics:'expected_date',recruitment:'interview_date',inventory:'maintenance_due',support:'resolution_due'});
 export function isIsoDay(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const d=new Date(value+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value}
 export function isMonth(value){return typeof value==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(value)&&Number(value.slice(0,4))>=1900&&Number(value.slice(0,4))<=2199}
 export function monthShift(month,delta){if(!isMonth(month))return '';const [y,m]=month.split('-').map(Number),d=new Date(Date.UTC(y,m-1+delta,1)),next=d.toISOString().slice(0,7);return isMonth(next)?next:month}
