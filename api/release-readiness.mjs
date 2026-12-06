@@ -1,5 +1,6 @@
 import {schemaVersion,pendingMigrations,integritySql} from './database-policy.mjs';
 import {getOrganization} from './organization.mjs';
+import {runtimePrivilegeAudit} from './data-governance.mjs';
 export const manualGates=Object.freeze(['device_acceptance','push_delivery','pilot_signoff','restore_drill','backup_offsite','least_privilege_review','malware_and_retention','monitoring_and_incidents','distribution_review','training_handover']);
 export function readinessReport({revision,checks,stage,environment}){
  return {revision,environment,stage,checks,technicalReady:checks.every(c=>c.status==='pass'),manualGates:[...manualGates],releaseApproved:false};
@@ -10,13 +11,15 @@ export async function getReleaseReadiness(db,user,{revision='local',env=process.
  add('production_mode',production&&env.SEED_DEMO!=='true'&&realPostgres);
  // Explicit release target, never infer production from NODE_ENV on a review host.
  add('production_target',env.HPL_DEPLOYMENT_TIER==='production');
+ // No enrolled MFA implementation yet. Never mark production technically ready.
+ add('administrator_mfa',false);
  add('push_configuration',pushAvailable);
  if(realPostgres){
   const rows=await db.prepare('SELECT version FROM schema_migrations ORDER BY version').all();
   let valid=false;try{valid=pendingMigrations(rows.map(r=>r.version)).length===0&&rows.length===schemaVersion}catch{}
   add('schema_current',valid);
-  const role=await db.prepare('SELECT rolsuper,rolcreaterole,rolcreatedb,rolbypassrls FROM pg_roles WHERE rolname=current_user').get();
-  if(role)add('runtime_role_flags',!role.rolsuper&&!role.rolcreaterole&&!role.rolcreatedb&&!role.rolbypassrls);else unknown('runtime_role_flags');
+  const role=await runtimePrivilegeAudit(db);
+  if(role.flags)add('runtime_role_flags',role.restricted);else unknown('runtime_role_flags');
  }else{unknown('schema_current');unknown('runtime_role_flags')}
  const integrity=await db.prepare(integritySql).get();
  add('referential_integrity',['orphan_assignments','orphan_attachments','orphan_sessions'].every(k=>Number(integrity[k])===0));

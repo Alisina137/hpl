@@ -23,7 +23,8 @@
     "ops:health": "node scripts/check-health.mjs",
     "release:smoke": "node scripts/release-smoke.mjs",
     "release:evidence": "node scripts/check-release-evidence.mjs",
-    "maintenance:dependencies": "node scripts/dependency-audit.mjs"
+    "maintenance:dependencies": "node scripts/dependency-audit.mjs",
+    "db:restore-check": "node scripts/postgres-restore-check.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

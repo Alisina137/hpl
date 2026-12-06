@@ -5,6 +5,9 @@ import {kabulDay,classify,dashboardSummary,dashboardFilters} from './mobile-dash
 import {retentionDays,reportExpired} from './retention.mjs';
 import {apiSecurity,originAllowlist,authLimiters,passwordWithinBcryptLimit,validPassword,createLimiter} from './security.mjs';
 import express from 'express';
+import {recordView} from './record-privacy.mjs';
+import {sessionLifetimeMs,accountWriteLimiter} from './security.mjs';
+import {runtimePrivilegeAudit,retentionInventory} from './data-governance.mjs';
 import {getMaintenance} from './maintenance.mjs';
 import {getReleaseReadiness} from './release-readiness.mjs';
 import {getOrganization,saveOrganization,setOnboarding,listFeedback,submitFeedback,reviewFeedback,missingPilotSchema} from './organization.mjs';
@@ -29,7 +32,8 @@ const readiness=createReadiness(async()=>{await db.prepare('SELECT id FROM users
 const revision=()=>{const value=process.env.RENDER_GIT_COMMIT||process.env.SOURCE_COMMIT||'local';return /^[a-f0-9]{7,64}$/.test(value)?value:'local'};
 app.use('/api',(req,res,next)=>monitoring.isDraining()?res.status(503).json({error:'Service temporarily unavailable',requestId:req.requestId}):next());
 const reportDays=retentionDays();
-const limits=authLimiters(),dummyHash=bcrypt.hashSync(randomBytes(24).toString('hex'),12);
+for(const role of ['admin','manager','employee'])sessionLifetimeMs(role);
+const limits=authLimiters(),accountWrites=accountWriteLimiter(),dummyHash=bcrypt.hashSync(randomBytes(24).toString('hex'),12);
 const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'}),attachmentJson=express.json({limit:'3mb',inflate:false});
 const attachmentUploadPath=/^\/api\/[^/]+\/records\/[^/]+\/attachments\/?$/i;
 app.use((req,res,next)=>{
@@ -89,7 +93,7 @@ app.post('/api/login',limits.login,async(req,res)=>{
   if(!user||!user.active||user.password_hash!==candidate.password_hash||user.email!==candidate.email)throw accountError(401,'Invalid credentials');
   if(field&&user.role!=='admin'&&field!==user.module)throw accountError(403,'This account is not assigned to that workspace');
   await db.prepare('DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at<=? ORDER BY expires_at LIMIT 200)').run(Date.now());
-  const token=randomBytes(32).toString('hex');await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(token),user.id,Date.now()+7*86400000);
+  const token=randomBytes(32).toString('hex');await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(token),user.id,Date.now()+sessionLifetimeMs(user.role));
   await db.prepare('UPDATE users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?').run(user.id);
   return {token,user:publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id))};
  });req.clearLoginLimit();res.json(result);
@@ -150,6 +154,10 @@ const pilotResponse=(work)=>async(req,res)=>{
  try{const data=await db.transaction(async()=>{await lockAccounts();await verifySession(req);const fresh=await db.prepare('SELECT id,role,module,account_version FROM users WHERE id=?').get(req.user.id);return work(req,fresh)});res.json(data)}
  catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(missingPilotSchema(e))return fail(res,503,'Organization setup requires database migration 011');throw e}
 };
+app.get('/api/admin/data-governance',pilotResponse(async(_req,user)=>{
+ if(user.role!=='admin')throw accountError(403,'Admin access required');
+ return {runtimePrivileges:realPostgres?await runtimePrivilegeAudit(db):null,retention:await retentionInventory(db,{days:reportDays,postgres:realPostgres}),mfaEnforced:false,restoreVerified:false};
+}));
 app.get('/api/admin/maintenance',pilotResponse(async(_req,user)=>{
  if(user.role!=='admin')throw accountError(403,'Admin access required');
  // Never call readiness's pool query from outside its cache while holding
@@ -208,7 +216,7 @@ app.get('/api/users',async(req,res)=>{
  const users=req.user.role==='admin'?await db.prepare('SELECT * FROM users ORDER BY id').all():await db.prepare('SELECT * FROM users WHERE module=? ORDER BY id').all(req.user.module);
  res.json(users.map(publicUser));
 });
-app.post('/api/users',async(req,res)=>{
+app.post('/api/users',accountWrites,async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
  const {name,email,password,role,module}=req.body||{};
  if(typeof name!=='string'||!name.trim()||name.trim().length>120||typeof email!=='string'||email.trim().length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||!validPassword(password))return fail(res,400,'Name, valid email and password (10 characters minimum, 72 UTF-8 bytes maximum) required');
@@ -234,7 +242,7 @@ app.get('/api/users/:id/impact',async(req,res)=>{
  const archivedAssignments=Number((await db.prepare('SELECT count(*) count FROM records WHERE assigned_to=? AND archived_at IS NOT NULL').get(target.id)).count);
  res.json({user:publicUser(target),activeAssignments,archivedAssignments,self:String(target.id)===String(req.user.id)});
 });
-app.patch('/api/users/:id',async(req,res)=>{
+app.patch('/api/users/:id',accountWrites,async(req,res)=>{
  if(req.user.role!=='admin')return fail(res,403,'Admin access required');
  if(!validId(req.params.id))return fail(res,404,'User not found');
  if(String(req.params.id)===String(req.user.id))return fail(res,400,'Cannot change your own account here');
@@ -425,16 +433,12 @@ app.get('/api/:module/dashboard-records',async(req,res)=>{
   let total,rows;
   if(fast){const where=selection.where+' AND '+fast.where,args=[...selection.args,...fast.args];total=Number((await db.prepare('SELECT count(*) count FROM records WHERE '+where).get(...args)).count);rows=await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?').all(...args,offset)}
   else{const scoped=await db.prepare('SELECT * FROM records WHERE '+selection.where+' ORDER BY updated_at DESC,id DESC').all(...selection.args);const matches=scoped.filter(row=>classify(module,row,day)[metric]);total=matches.length;rows=matches.slice(offset,offset+20)}
-  return {day,metric,total,page,records:rows.map(row=>recordView(row,module,req.user.role))};
+  return {day,metric,total,page,records:rows.map(row=>recordView(row,module,req.user))};
  });
 });
 
 app.get('/api/:module/activity',async(req,res)=>activity(req,res,req.params.module));
 app.get('/api/:module/summary',async(req,res)=>res.json(await workspaceSummary(req.params.module,req.user)));
-function recordView(row,module,role){
- const allowed=row.archived_at?[]:statusChoices(module,row.status,role);
- return {...row,version:Number(row.version),payload:JSON.parse(row.payload),allowed_statuses:allowed,reason_statuses:allowed.filter(next=>requiresReason(module,row.status,next))};
-}
 // Mobile-only extended search/filter/sort. Existing web endpoints remain unchanged.
 app.get('/api/:module/mobile-calendar',async(req,res)=>{
  const module=req.params.module;let q;try{q=calendarQuery(module,req.query,req.user)}catch(e){return fail(res,e.httpStatus||400,e.message)}
@@ -445,24 +449,28 @@ app.get('/api/:module/mobile-calendar',async(req,res)=>{
 app.get('/api/:module/mobile-records',async(req,res)=>{
  const module=req.params.module;let q;
  try{q=mobileRecordQuery(module,req.query,req.user)}catch(e){return fail(res,e.httpStatus||400,e.message)}
+ return dashboardResponse(req,res,async()=>{
  const day=kabulDay(),offset=(q.page-1)*20;
  let total,rows;
  if(q.scan){
   const scoped=await db.prepare('SELECT * FROM records WHERE '+q.where+' ORDER BY '+q.order).all(...q.args);
-  const matches=filterMobileRows(module,scoped,q,day);total=matches.length;rows=matches.slice(offset,offset+20);
+  const matches=filterMobileRows(module,scoped,q,day,req.user);total=matches.length;rows=matches.slice(offset,offset+20);
  }else{
   total=Number((await db.prepare('SELECT count(*) count FROM records WHERE '+q.where).get(...q.args)).count);
   rows=await db.prepare('SELECT * FROM records WHERE '+q.where+' ORDER BY '+q.order+' LIMIT 20 OFFSET ?').all(...q.args,offset);
  }
- res.set('Cache-Control','no-store').json({records:rows.map(r=>recordView(r,module,req.user.role)),total,page:q.page,pageSize:20,day});
+ return {records:rows.map(r=>recordView(r,module,req.user)),total,page:q.page,pageSize:20,day};
+ });
 });
 
 app.get('/api/:module/records',async(req,res)=>{
  let selection;try{selection=recordFilters(req.params.module,req.query,req.user)}catch(e){return fail(res,e.httpStatus||400,e.message)}
+ return dashboardResponse(req,res,async()=>{
  const {where,args}=selection,page=Math.min(1000,Math.max(1,Number.parseInt(req.query.page,10)||1));
  const total=Number((await db.prepare('SELECT count(*) count FROM records WHERE '+where).get(...args)).count);
- const records=(await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?').all(...args,(page-1)*20)).map(r=>recordView(r,req.params.module,req.user.role));
- res.json({records,total,page});
+ const records=(await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?').all(...args,(page-1)*20)).map(r=>recordView(r,req.params.module,req.user));
+ return {records,total,page};
+ });
 });
 app.get('/api/:module/records/:id',async(req,res)=>{
  if(!validId(req.params.id))return fail(res,404,'Record not found');
@@ -472,7 +480,7 @@ app.get('/api/:module/records/:id',async(req,res)=>{
   if(!row||(row.archived_at&&req.user.role==='employee'))throw accountError(404,'Record not found');
   const restricted=req.user.role==='employee'&&String(row.assigned_to)!==String(req.user.id);
   const history=restricted?{events:[],total:0}:await auditPage(req.params.module,req.user,{},row.id);
-  return {...recordView(row,req.params.module,req.user.role),history:history.events,historyTotal:history.total,historyRestricted:restricted};
+  return {...recordView(row,req.params.module,req.user),history:history.events,historyTotal:history.total,historyRestricted:restricted};
  });res.set('Cache-Control','no-store').json(result)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 });
 app.get('/api/:module/records/:id/history',async(req,res)=>{
@@ -512,14 +520,14 @@ app.post('/api/:module/records',async(req,res)=>{
 });
 function checkVersion(req,res,current){
  if(!Number.isInteger(req.body?.version)||req.body.version<1){fail(res,428,'Record version required. Reload the web app or install the updated mobile app.');return false}
- if(req.body.version!==Number(current.version)){res.status(409).json({error:'Record changed since you opened it. Review the latest record before saving.',code:'VERSION_CONFLICT',latest:recordView(current,req.params.module,req.user.role)});return false}
+ if(req.body.version!==Number(current.version)){res.status(409).json({error:'Record changed since you opened it. Review the latest record before saving.',code:'VERSION_CONFLICT',latest:recordView(current,req.params.module,req.user)});return false}
  return true;
 }
 async function stale(req,res){
  const row=await db.prepare('SELECT * FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);
  if(!row||(row.archived_at&&req.user.role==='employee'))return fail(res,404,'Record not found');
  if(req.user.role==='employee'&&String(row.assigned_to)!==String(req.user.id))return fail(res,403,'Assignment changed; return to My work');
- return res.status(409).json({error:'Record changed since you opened it. Review the latest record before saving.',code:'VERSION_CONFLICT',latest:recordView(row,req.params.module,req.user.role)});
+ return res.status(409).json({error:'Record changed since you opened it. Review the latest record before saving.',code:'VERSION_CONFLICT',latest:recordView(row,req.params.module,req.user)});
 }
 app.patch('/api/:module/records/:id',async(req,res)=>{
  if(!validId(req.params.id))return fail(res,404,'Record not found');

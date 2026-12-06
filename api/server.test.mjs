@@ -24,6 +24,20 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  assert.equal((await api('/admin/maintenance',logistics)).status,403);
  const maintenance=await api('/admin/maintenance',admin);assert.equal(maintenance.status,200);assert.equal(maintenance.data.integrityOk,true);assert.equal(maintenance.data.automaticCleanup,false);assert.equal(maintenance.data.obsoleteOnboarding,0);assert.ok(!JSON.stringify(maintenance.data).includes(admin));
  const release=await api('/admin/release-readiness',admin);assert.equal(release.status,200);assert.equal(release.data.releaseApproved,false);assert.equal(release.data.technicalReady,false);assert.equal(release.data.stage,'planning');assert.ok(release.data.checks.some(c=>c.key==='pilot_closed'&&c.status==='blocked'));assert.ok(release.data.checks.some(c=>c.key==='referential_integrity'&&c.status==='pass'));assert.ok(!JSON.stringify(release.data).includes(admin));assert.ok(!JSON.stringify(release.data).includes('admin@demo.local'));
+ assert.equal((await api('/admin/data-governance')).status,401);
+ assert.equal((await api('/admin/data-governance',logistics)).status,403);
+ const governance=await api('/admin/data-governance',admin);assert.equal(governance.status,200);assert.equal(governance.data.retention.automaticDeletion,false);assert.equal(governance.data.mfaEnforced,false);
+ // No private names, contact details, descriptions or field notes on another employee's record, including search totals.
+ const privateKey='PRIVACY-FIXTURE-001',privateName='PrivacySecretCustomer001',privateText='PrivacySecretDescription001';
+ const privateCreated=await api('/support/records',admin,'POST',{external_key:privateKey,name:privateName,contact:'private@example.test',channel:'Phone',description:privateText,priority:'High',field_note:'Private field note'});
+ assert.equal(privateCreated.status,201);
+ const privateEmployee=await login('support@demo.local','support'),privateRoute='/support/records/'+privateCreated.data.id;
+ const privateDetail=await api(privateRoute,privateEmployee);assert.equal(privateDetail.status,200);assert.equal(privateDetail.data.name,privateKey);assert.equal(privateDetail.data.privacyRestricted,true);assert.deepEqual(privateDetail.data.allowed_statuses,[]);assert.deepEqual(privateDetail.data.payload,{channel:'Phone',priority:'High'});assert.equal(privateDetail.data.historyRestricted,true);
+ for(const route of ['/support/records?q='+privateName,'/support/mobile-records?q='+privateName,'/support/mobile-records?q='+privateText]){const result=await api(route,privateEmployee);assert.equal(result.status,200);assert.equal(result.data.total,0)}
+ for(const route of ['/support/records?q='+privateKey,'/support/mobile-records?q='+privateKey]){const result=await api(route,privateEmployee);assert.equal(result.status,200);assert.equal(result.data.total,1);assert.doesNotMatch(JSON.stringify(result.data),/PrivacySecretCustomer001|PrivacySecretDescription001|private@example.test|Private field note/)}
+ assert.equal((await api(privateRoute,admin)).data.payload.contact,'private@example.test');
+ assert.equal((await api(privateRoute+'/history',privateEmployee)).status,403);
+ assert.equal((await api(privateRoute,privateEmployee,'PATCH',{version:1,status:'Investigating'})).status,403);
  const org=await api('/organization',admin);assert.equal(org.status,200);assert.equal(org.data.config.stage,'planning');assert.equal(org.data.departments.length,5);
  const ownOrg=await api('/organization',logistics);assert.equal(ownOrg.status,200);assert.deepEqual(ownOrg.data.departments,[]);
  assert.equal((await api('/organization',logistics,'PATCH',{name:'Fixture',departments:['logistics'],stage:'planning',version:1})).status,403);

@@ -1,3 +1,4 @@
+import {projectedRecord,privateNames} from './record-privacy.mjs';
 import {recordLayouts,recordSorts,matchesRecord} from '../mobile/src/features/records/model.js';
 import {scheduleFields,isIsoDay} from '../mobile/src/features/records/calendar-model.js';
 import {matchesSchedule} from './mobile-calendar.mjs';
@@ -30,9 +31,9 @@ export function mobileRecordQuery(module,query,user){
  const sqlMetric=metricSql(module,metric);
  if(sqlMetric){selection.where+=' AND '+sqlMetric.where;selection.args.push(...sqlMetric.args)}
  const page=Math.min(1000,Math.max(1,Number.parseInt(query.page,10)||1));
- return {...selection,q,fieldValue,metric,date,order:orders[sort],page,scan:!!(q.trim()||fieldValue.trim()||metric&&!sqlMetric||date)};
+ return {...selection,q,fieldValue,metric,date,order:sort==='name'&&user.role==='employee'&&privateNames(module)?'LOWER(external_key) ASC,id ASC':orders[sort],page,scan:!!(q.trim()||fieldValue.trim()||metric&&!sqlMetric||date)};
 }
-export function filterMobileRows(module,rows,query,day){return rows.filter(row=>matchesRecord(module,row,query.q,query.fieldValue)&&matchesSchedule(module,row,query.date)&&(!query.metric||classify(module,row,day)[query.metric]))}
+export function filterMobileRows(module,rows,query,day,user){return rows.filter(row=>matchesRecord(module,user?projectedRecord(row,user):row,query.q,query.fieldValue)&&matchesSchedule(module,row,query.date)&&(!query.metric||classify(module,row,day)[query.metric]))}
 
 export function metricSql(module,metric){
  if(!metric||metric==='all')return {where:'1=1',args:[]};

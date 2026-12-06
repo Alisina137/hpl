@@ -248,3 +248,6 @@
 
 ### Phase 11 — Consolidated maintenance and reliability
 - Prior Phase 10 CI95 passed and Render live. Neon schema 11, 4 users, 5 records, 19 audit events, 0 attachments/expired sessions/open feedback, 1 push device, pilot planning. Scoped active staff/current account-version onboarding reads, push receipt outcome counters and failed-device rotation without replay, bounded private maintenance aggregates, preserved pilot settings drafts on refresh with conflict guard, HTTP error-body timeout handling, scheduled read-only npm advisory audit and maintenance runbook. No new dependencies, schema, native configuration, automatic data deletion or production distribution. See docs/PHASE-11-MAINTENANCE.md. Production and physical acceptance remain open.
+
+### Group A — Phases 12–14
+- Added assignment-sensitive record projections and privacy-aware search, session revalidation for lists, bounded configurable new session lifetimes and account-write throttling, production HTTPS/admin TTL validation, explicit MFA release blocker, read-only privilege/retention inventory and guarded isolated encrypted backup restore tool. No live DDL/data changes, no native changes. Actual MFA enrollment, role cutover, retention deletion and independent restore remain unverified/approval-gated. See docs/GROUP-A-SECURITY.md.

@@ -10,6 +10,10 @@ export function validateDatabaseEnvironment(env=process.env){
  if(!env.DATABASE_URL)throw Error('Production requires a PostgreSQL DATABASE_URL');
  let url;try{url=new URL(env.DATABASE_URL)}catch{throw Error('Production requires a valid PostgreSQL DATABASE_URL')}
  if(!['postgres:','postgresql:'].includes(url.protocol)||!url.hostname)throw Error('Production requires a real PostgreSQL DATABASE_URL');
+ if(env.HPL_DEPLOYMENT_TIER==='production'){
+  if(!env.FIELDOPS_ALLOWED_ORIGINS||!env.FIELDOPS_ALLOWED_ORIGINS.split(',').every(v=>/^https:\/\//.test(v.trim())))throw Error('Production target requires explicit HTTPS origins');
+  if(sessionLifetimeMs('admin',env)>24*3600000)throw Error('Production administrator sessions must be at most 24 hours');
+ }
 }
 export function createLimiter({limit,windowMs=900000,maxKeys=10000,clock=Date.now}){
  const entries=new Map();let nextSweep=0;
@@ -45,4 +49,15 @@ export function authLimiters({clock=Date.now}={}){
  },password(req,res,next){
   const key=digest(String(req.user.id)),result=password.take(key);if(!result.ok)return deny(res,result);req.clearPasswordLimit=()=>password.clear(key);next();
  }};
+}
+
+// New sessions only; shortening a policy never silently revokes an existing login.
+export function sessionLifetimeMs(role,env=process.env){
+ const raw=role==='admin'?env.HPL_ADMIN_SESSION_HOURS??'168':env.HPL_STAFF_SESSION_HOURS??'168';
+ if(!/^[0-9]{1,3}$/.test(String(raw))||Number(raw)<1||Number(raw)>168)throw Error('Session lifetime must be 1–168 hours');
+ return Number(raw)*3600000;
+}
+export function accountWriteLimiter({clock=Date.now}={}){
+ const limit=createLimiter({limit:30,windowMs:900000,clock});
+ return (req,res,next)=>{const result=limit.take(String(req.user.id));if(!result.ok){res.set('Retry-After',String(result.retryAfter));return res.status(429).json({error:'Too many attempts. Try again later.'})}next()};
 }
