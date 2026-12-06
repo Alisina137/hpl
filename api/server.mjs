@@ -152,7 +152,7 @@ app.patch('/api/me/locale',async(req,res)=>{
  }catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
 });
 app.use('/api',(req,res,next)=>req.user.must_change_password?fail(res,403,'Change your temporary password to continue'):next());
-app.get('/api/admin/diagnostics',async(req,res)=>{if(req.user.role!=='admin')return fail(res,403,'Admin access required');try{await verifySession(req)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}const state=await readiness();res.json({revision:revision(),database:{ready:state.ok,checkedAt:new Date(state.checkedAt).toISOString(),pool:db.poolSnapshot?.()??null},readBudget:readBudget.snapshot(),...monitoring.snapshot()})});
+app.get('/api/admin/diagnostics',async(req,res)=>{if(req.user.role!=='admin')return fail(res,403,'Admin access required');try{await verifySession(req)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}const state=await readiness();return dashboardResponse(req,res,()=>({revision:revision(),database:{ready:state.ok,checkedAt:new Date(state.checkedAt).toISOString(),pool:db.poolSnapshot?.()??null},readBudget:readBudget.snapshot(),...monitoring.snapshot()}))});
 // Organization and pilot routes precede department middleware. Old schema remains
 // operational until the separately approved additive migration is applied.
 const pilotResponse=(work)=>async(req,res)=>{
@@ -181,9 +181,10 @@ app.post('/api/pilot/feedback',pilotResponse((req,user)=>submitFeedback(db,user,
 app.patch('/api/pilot/feedback/:id',pilotResponse((req,user)=>reviewFeedback(db,user,req.params.id,req.body)));
 app.get('/api/modules',(req,res)=>res.json(Object.fromEntries(Object.entries(modules).filter(([k])=>req.user.role==='admin'||req.user.module===k))));
 app.get('/api/me/security',async(req,res)=>{
+ return dashboardResponse(req,res,async()=>{
  const sessions=await db.prepare('SELECT count(*) count FROM sessions WHERE user_id=? AND expires_at>? AND token_hash<>?').get(req.user.id,Date.now(),hash(req.token));
  const current=await db.prepare('SELECT expires_at FROM sessions WHERE token_hash=?').get(hash(req.token));
- res.set('Cache-Control','no-store').json({otherSessions:Number(sessions.count),sessionExpiresAt:current?new Date(Number(current.expires_at)).toISOString():null,lastLoginAt:req.user.last_login_at??null});
+ return {otherSessions:Number(sessions.count),sessionExpiresAt:current?new Date(Number(current.expires_at)).toISOString():null,lastLoginAt:req.user.last_login_at??null}});
 });
 app.post('/api/me/security/revoke-others',async(req,res)=>{
  try{const revoked=await db.transaction(async()=>{
@@ -195,9 +196,10 @@ app.post('/api/me/security/revoke-others',async(req,res)=>{
 });
 app.get('/api/users/directory',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ return dashboardResponse(req,res,async()=>{
  const admin=req.user.role==='admin',requested=String(req.query.module|| (admin?'all':req.user.module)),state=String(req.query.status||'all'),role=String(req.query.role||'all'),q=String(req.query.q||'').trim().slice(0,100);
- if(!admin&&requested!==req.user.module)return fail(res,403,'Workspace access denied');
- if(!['all','accounts',...keys].includes(requested)||!['all','active','inactive','pending'].includes(state)||!['all','admin','manager','employee'].includes(role))return fail(res,400,'Invalid directory filter');
+ if(!admin&&requested!==req.user.module)throw accountError(403,'Workspace access denied');
+ if(!['all','accounts',...keys].includes(requested)||!['all','active','inactive','pending'].includes(state)||!['all','admin','manager','employee'].includes(role))throw accountError(400,'Invalid directory filter');
  const args=[],clauses=['1=1'];
  if(requested==='accounts')clauses.push("role='admin'");
  else if(requested!=='all'){clauses.push('module=?');args.push(requested)}
@@ -214,12 +216,13 @@ app.get('/api/users/directory',async(req,res)=>{
   const scoped=keys.includes(requested),ids=rows.map(u=>u.id),events=await db.prepare('SELECT actor_id,MAX(created_at) AS last_activity_at FROM audit WHERE actor_id IN ('+ids.map(()=>'?').join(',')+')'+(scoped?' AND module=?':'')+' GROUP BY actor_id').all(...ids,...(scoped?[requested]:[]));
   activity=new Map(events.map(e=>[String(e.actor_id),e.last_activity_at]));
  }
- res.set('Cache-Control','no-store').json({members:rows.map(u=>({...publicUser(u),last_activity_at:activity.get(String(u.id))??null})),total,page,pageSize:size});
+ return {members:rows.map(u=>({...publicUser(u),last_activity_at:activity.get(String(u.id))??null})),total,page,pageSize:size}});
 });
 app.get('/api/users',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ return dashboardResponse(req,res,async()=>{
  const users=req.user.role==='admin'?await db.prepare('SELECT * FROM users ORDER BY id').all():await db.prepare('SELECT * FROM users WHERE module=? ORDER BY id').all(req.user.module);
- res.json(users.map(publicUser));
+ return users.map(publicUser)});
 });
 app.post('/api/users',accountWrites,async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
@@ -241,11 +244,12 @@ app.post('/api/users',accountWrites,async(req,res)=>{
 app.get('/api/users/:id/impact',async(req,res)=>{
  if(req.user.role!=='admin')return fail(res,403,'Admin access required');
  if(!validId(req.params.id))return fail(res,404,'User not found');
+ return dashboardResponse(req,res,async()=>{
  const target=await db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
- if(!target)return fail(res,404,'User not found');
+ if(!target)throw accountError(404,'User not found');
  const activeAssignments=Number((await db.prepare('SELECT count(*) count FROM records WHERE assigned_to=? AND archived_at IS NULL').get(target.id)).count);
  const archivedAssignments=Number((await db.prepare('SELECT count(*) count FROM records WHERE assigned_to=? AND archived_at IS NOT NULL').get(target.id)).count);
- res.json({user:publicUser(target),activeAssignments,archivedAssignments,self:String(target.id)===String(req.user.id)});
+ return {user:publicUser(target),activeAssignments,archivedAssignments,self:String(target.id)===String(req.user.id)}});
 });
 app.patch('/api/users/:id',accountWrites,async(req,res)=>{
  if(req.user.role!=='admin')return fail(res,403,'Admin access required');
@@ -633,7 +637,7 @@ app.post('/api/:module/records/:id/:action',async(req,res,next)=>{
 });
 async function importPlan(module,csv,actorId){
  const existing=await db.prepare('SELECT id,external_key,name,payload,status,version,archived_at FROM records WHERE module=? ORDER BY id').all(module);
- return buildImportPlan(module,csv,existing,actorId);
+ try{return buildImportPlan(module,csv,existing,actorId)}catch(e){if(e instanceof SyntaxError)throw e;throw accountError(400,e.message)}
 }
 function importSummary(row){
  const expired=reportExpired(row.created_at,reportDays);
@@ -652,7 +656,7 @@ function matchingJob(row,module,actorId,digest){
 }
 app.post('/api/:module/import/preview',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
- try{res.json({...publicPreview(await importPlan(req.params.module,req.body?.csv,req.user.id)),jobId:randomBytes(16).toString('hex')})}catch(e){return fail(res,400,e.message)}
+ return dashboardResponse(req,res,async()=>({...publicPreview(await importPlan(req.params.module,req.body?.csv,req.user.id)),jobId:randomBytes(16).toString('hex')}));
 });
 app.post('/api/:module/import',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
@@ -671,7 +675,7 @@ app.post('/api/:module/import',async(req,res)=>{
  try{result=await db.transaction(async()=>{
   await lockAccounts();await verifySession(req);
   const replay=await checkReplay();if(replay)return replay;
-  let plan;try{plan=await importPlan(module,csv,req.user.id)}catch(e){throw Object.assign(Error(e.message),{httpStatus:400})}
+  const plan=await importPlan(module,csv,req.user.id);
   if(plan.previewToken!==token){const replay=await checkReplay();if(replay)return replay;throw Object.assign(Error('Data changed since preview. Generate a new preview before confirming.'),{httpStatus:409})}
   if(!plan.changes.length&&plan.counts.unchanged===0)throw Object.assign(Error('No valid rows to import'),{httpStatus:400});
   const errors=plan.rows.filter(r=>r.action==='rejected').map(r=>({line:r.line,message:r.message}));
@@ -697,10 +701,11 @@ app.post('/api/:module/import',async(req,res)=>{
 });
 app.get('/api/:module/import/history',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ return dashboardResponse(req,res,async()=>{
  const module=req.params.module,page=Math.min(100000,Math.max(1,Number.parseInt(req.query.page,10)||1));
  const total=Number((await db.prepare('SELECT count(*) count FROM imports WHERE module=?').get(module)).count);
  const rows=await db.prepare('SELECT imports.id,imports.module,imports.inserted,imports.updated,imports.rejected,imports.unchanged,imports.superseded,imports.source_name,imports.created_at,CASE WHEN imports.row_report IS NULL THEN 0 ELSE 1 END AS report_available,users.name AS actor FROM imports JOIN users ON users.id=imports.actor_id WHERE imports.module=? ORDER BY imports.id DESC LIMIT 20 OFFSET ?').all(module,(page-1)*20);
- res.json({jobs:rows.map(importSummary),total,page,pageSize:20});
+ return {jobs:rows.map(importSummary),total,page,pageSize:20}});
 });
 async function scopedImport(req){
  if(!/^\d{1,15}$/.test(req.params.id))return null;
@@ -708,20 +713,23 @@ async function scopedImport(req){
 }
 app.get('/api/:module/import/history/:id',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
- const row=await scopedImport(req);if(!row)return fail(res,404,'Import job not found');
+ return dashboardResponse(req,res,async()=>{
+ const row=await scopedImport(req);if(!row)throw accountError(404,'Import job not found');
  // Do not disclose confirmation tokens or request hashes to other managers.
- const {jobId,...result}=importResult(row);res.json(result);
+ const {jobId,...result}=importResult(row);return result});
 });
 app.get('/api/:module/import/history/:id/report',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
- const row=await scopedImport(req);if(!row)return fail(res,404,'Import job not found');
- if(reportExpired(row.created_at,reportDays))return fail(res,410,'The import report retention period has expired.');
+ let result;try{result=await db.transaction(async()=>{await lockAccounts();await verifySession(req);
+ const row=await scopedImport(req);if(!row)throw accountError(404,'Import job not found');
+ if(reportExpired(row.created_at,reportDays))throw accountError(410,'The import report retention period has expired.');
  const full=row.row_report!=null;
  const rows=full?JSON.parse(row.row_report):JSON.parse(row.errors).map(e=>({line:e.line,action:'rejected',message:e.message}));
  const header=['report_type','line','external_key','name','action','duplicate','message'];
  const reportType=full?'full_row_report':'legacy_errors_only';
  const csv=[header.join(','),...rows.map(r=>header.map(key=>safeCsvCell(key==='report_type'?reportType:r[key])).join(','))].join('\r\n');
- res.set('Cache-Control','no-store').set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+req.params.module+'-import-'+row.id+(full?'':'-legacy-errors')+'.csv"').send('\uFEFF'+csv);
+ return {csv,id:row.id,full}})}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}
+ if(!res.destroyed)res.set('Cache-Control','no-store').set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="'+req.params.module+'-import-'+result.id+(result.full?'':'-legacy-errors')+'.csv"').send('\uFEFF'+result.csv);
 });
 const EXPORT_LIMIT=10000;
 function exportSelection(req){
@@ -743,11 +751,12 @@ app.get('/api/:module/export/preview',async(req,res)=>{
 });
 app.get('/api/:module/export/history',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
+ return dashboardResponse(req,res,async()=>{
  const module=req.params.module,page=Math.min(100000,Math.max(1,Number.parseInt(req.query.page,10)||1));
  const total=Number((await db.prepare("SELECT count(*) count FROM audit WHERE module=? AND action LIKE 'export records — %'").get(module)).count);
  const rows=await db.prepare("SELECT audit.id,audit.action,audit.created_at,users.name AS actor FROM audit JOIN users ON users.id=audit.actor_id WHERE audit.module=? AND audit.action LIKE 'export records — %' ORDER BY audit.id DESC LIMIT 20 OFFSET ?").all(module,(page-1)*20);
  const events=rows.map(row=>{const {action,...event}=row;return {...event,...JSON.parse(action.slice('export records — '.length))}});
- res.set('Cache-Control','no-store').json({events,total,page,pageSize:20});
+ return {events,total,page,pageSize:20}});
 });
 app.get('/api/:module/export',async(req,res)=>{
  if(req.user.role==='employee')return fail(res,403,'Manager access required');
