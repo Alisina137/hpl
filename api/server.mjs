@@ -1,3 +1,4 @@
+import {attachmentAccess,canRemoveAttachment,validAttachmentId,validateAttachment,publicAttachment,scanValue,matchScan,maxAttachmentBytes,maxAttachmentsPerRecord,maxAttachmentStorage} from './mobile-attachments.mjs';
 import {notificationFeed,markNotices,validPushToken,pushEnabled} from './mobile-notifications.mjs';
 import {startPushWorker} from './mobile-push.mjs';
 import {kabulDay,classify,dashboardSummary,dashboardFilters} from './mobile-dashboard.mjs';
@@ -21,7 +22,7 @@ app.use('/api',apiSecurity(originAllowlist()));
 const reportDays=retentionDays();
 const limits=authLimiters(),dummyHash=bcrypt.hashSync(randomBytes(24).toString('hex'),12);
 const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'});
-app.use((req,res,next)=>/^\/api\/[^/]+\/import(?:\/preview)?\/?$/.test(req.path)&&req.method==='POST'?importJson(req,res,next):normalJson(req,res,next));
+app.use((req,res,next)=>/^\/api\/[^/]+\/import(?:\/preview)?\/?$/.test(req.path)&&req.method==='POST'||/^\/api\/[^/]+\/records\/\d+\/attachments\/?$/.test(req.path)&&req.method==='POST'?importJson(req,res,next):normalJson(req,res,next));
 const publicUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,module:u.module,active:!!u.active,must_change_password:!!u.must_change_password,locale:u.locale||'en',account_version:Number(u.account_version),last_login_at:u.last_login_at??null,created_at:u.created_at??null});
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const fail=(res,code,message)=>res.status(code).json({error:message});
@@ -328,6 +329,47 @@ app.post('/api/me/push',async(req,res)=>noticeResponse(req,res,async()=>{
 app.delete('/api/me/push',async(req,res)=>noticeResponse(req,res,async()=>{await db.prepare('DELETE FROM mobile_push_devices WHERE session_hash=?').run(hash(req.token));return {registered:false}}));
 
 app.use('/api/:module',scope);
+// Attachments have stricter record-level access than the legacy record detail route.
+async function attachmentRecord(req,write=false){if(!validId(req.params.id))throw accountError(404,'Record not found');const row=await db.prepare('SELECT id,module,assigned_to,archived_at FROM records WHERE id=? AND module=?').get(req.params.id,req.params.module);if(!attachmentAccess(req.user,row))throw accountError(404,'Record not found');if(write&&row.archived_at)throw accountError(409,'Archived records are read-only until restored.');return row}
+const attachmentResponse=(req,res,work)=>dashboardResponse(req,res,async()=>{res.set('Cache-Control','no-store');return work()});
+app.get('/api/:module/scan-lookup',async(req,res)=>attachmentResponse(req,res,async()=>{
+ const code=scanValue(req.query.code),module=req.params.module,employee=req.user.role==='employee';
+ const base='SELECT id,module,external_key,name,status,payload FROM records WHERE module=? AND archived_at IS NULL'+(employee?' AND assigned_to=?':'');
+ const args=employee?[module,req.user.id]:[module];
+ const rows=module==='inventory'?await db.prepare(base+' ORDER BY id').all(...args):await db.prepare(base+' AND external_key=?').all(...args,code);
+ return {matches:matchScan(rows,code,module).slice(0,10)};
+}));
+app.get('/api/:module/records/:id/attachments',async(req,res)=>attachmentResponse(req,res,async()=>{
+ const row=await attachmentRecord(req);
+ const files=await db.prepare('SELECT id,file_name,mime,byte_size,uploader_id,created_at FROM record_attachments WHERE record_id=? ORDER BY created_at DESC,id').all(row.id);
+ return {files:files.map(publicAttachment),canWrite:!row.archived_at,maxBytes:maxAttachmentBytes,maxFiles:maxAttachmentsPerRecord};
+}));
+app.post('/api/:module/records/:id/attachments',async(req,res)=>attachmentResponse(req,res,async()=>{
+ const row=await attachmentRecord(req,true),f=validateAttachment(req.body);
+ const prior=await db.prepare('SELECT id,file_name,mime,byte_size,uploader_id,created_at FROM record_attachments WHERE record_id=? AND digest=?').get(row.id,f.digest);
+ if(prior)return {file:publicAttachment(prior),duplicate:true};
+ const count=Number((await db.prepare('SELECT count(*) AS n FROM record_attachments WHERE record_id=?').get(row.id)).n);
+ if(count>=maxAttachmentsPerRecord)throw accountError(409,'Attachment limit reached');
+ const total=Number((await db.prepare('SELECT COALESCE(sum(byte_size),0) AS n FROM record_attachments').get()).n);
+ if(total+f.bytes>maxAttachmentStorage)throw accountError(409,'Attachment storage limit reached');
+ const now=Date.now();
+ await db.prepare('INSERT INTO record_attachments(id,record_id,uploader_id,file_name,mime,byte_size,digest,content_base64,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(f.id,row.id,req.user.id,f.name,f.mime,f.bytes,f.digest,f.content,now);
+ await appendAudit(db,{module:row.module,recordId:row.id,actorId:req.user.id,action:'attachment added',kind:'record',details:{}});
+ return {file:publicAttachment({id:f.id,file_name:f.name,mime:f.mime,byte_size:f.bytes,uploader_id:req.user.id,created_at:now}),duplicate:false};
+}));
+app.get('/api/:module/records/:id/attachments/:attachmentId',async(req,res)=>attachmentResponse(req,res,async()=>{
+ const row=await attachmentRecord(req);if(!validAttachmentId(req.params.attachmentId))throw accountError(404,'Attachment not found');
+ const f=await db.prepare('SELECT * FROM record_attachments WHERE record_id=? AND id=?').get(row.id,req.params.attachmentId);
+ if(!f)throw accountError(404,'Attachment not found');return {...publicAttachment(f),content:f.content_base64};
+}));
+app.delete('/api/:module/records/:id/attachments/:attachmentId',async(req,res)=>attachmentResponse(req,res,async()=>{
+ const row=await attachmentRecord(req,true);if(!validAttachmentId(req.params.attachmentId))throw accountError(404,'Attachment not found');
+ const f=await db.prepare('SELECT id,uploader_id FROM record_attachments WHERE record_id=? AND id=?').get(row.id,req.params.attachmentId);
+ if(!f)throw accountError(404,'Attachment not found');if(!canRemoveAttachment(req.user,row,f))throw accountError(403,'Only the uploader or a manager can remove this attachment');
+ await db.prepare('DELETE FROM record_attachments WHERE record_id=? AND id=?').run(row.id,f.id);
+ await appendAudit(db,{module:row.module,recordId:row.id,actorId:req.user.id,action:'attachment removed',kind:'record',details:{}});return {removed:true};
+}));
+
 app.get('/api/:module/dashboard',async(req,res)=>dashboardResponse(req,res,async()=>{
  const module=req.params.module,day=kabulDay(),staff=req.user.role==='employee'?null:await db.prepare('SELECT id,name,role,module,active FROM users WHERE module=?').all(module);
  return {day,...dashboardSummary(module,await dashboardRows(module,req.user),staff,day)};

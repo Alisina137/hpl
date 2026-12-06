@@ -51,3 +51,6 @@ Native CSV selection and template saving; server preview/confirm, idempotent rep
 
 ## 6J — Notifications and reminders
 Scoped in-app feed, unread/read controls, real date reminders, activity alerts, optional generic remote push. Requires PostgreSQL migration 009; server worker disabled by default until Expo access token and push flag configured. Android FCM project file and EAS credentials required before remote delivery test. Native runtime 1.3.0. Feed bounded to 100 current notices, not full audit history; in-app authoritative.
+
+## 6K — Attachments, camera, scanning and connectivity
+Database-backed bounded attachments, native document picker and camera, exact workspace scan lookup, authenticated save/share, current-session foreground recovery, no offline writes. Migration 010 required. Native runtime 1.4.0 reserved for consolidated build after 6L; no APK or OTA published during 6K. File signature checks are not antivirus; storage limits intended for review/pilot use. Device acceptance pending.
