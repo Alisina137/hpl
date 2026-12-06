@@ -5,6 +5,8 @@ import {normalizeEndpoint,defaultServer,REVIEW_API} from '../mobile/src/features
 import {tr} from '../mobile/localization.js';
 import {bottomNavLayout,responsiveBottomNav} from '../mobile/src/navigation/layout.js';
 import {ANDROID_NAV_CLEARANCE} from '../mobile/src/theme/system-bars.js';
+import {execFileSync} from 'node:child_process';
+import {recordLayouts} from '../mobile/src/features/records/model.js';
 import {inflateSync} from 'node:zlib';
 import {navIconAssets} from '../mobile/src/navigation/nav-icon-assets.js';
 test('role tab destinations and back behavior are explicit',()=>{
@@ -26,7 +28,7 @@ test('production API endpoints require HTTPS; development supports explicit loca
 
 test('all role navigation icons are unique valid bundled 3x transparent PNG masks',()=>{
  const keys=new Set([...['employee','manager','admin'].flatMap(role=>tabsFor(role).map(t=>t.icon)),'back-left','back-right']);
- assert.equal(keys.size,10);assert.equal(new Set(Object.values(navIconAssets)).size,10);
+ assert.equal(keys.size,10);for(const layout of Object.values(recordLayouts))keys.add(layout.icon);for(const key of ['bell','search','filter','calendar','scan','truck','package','headset','plus','edit','check','check-all','alert','clock','refresh','close','attach','camera','upload','download','share','trash','save','transfer','history','eye','shield','globe','logout'])keys.add(key);assert.equal(Object.keys(navIconAssets).length,keys.size);assert.equal(new Set(Object.values(navIconAssets)).size,keys.size);
  for(const key of keys){
   const uri=navIconAssets[key];assert.ok(uri?.startsWith('data:image/png;base64,'),key);
   const bytes=Buffer.from(uri.split(',')[1],'base64');assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
@@ -47,3 +49,5 @@ test('compact navigation retains accessible touch height and system bar protecti
 });
 
 test('responsive navigation retains default height and grows for large OS text',()=>{assert.equal(responsiveBottomNav(360,5,1).itemMinHeight,48);assert.ok(responsiveBottomNav(240,5,1).indicatorWidth<=40);assert.ok(responsiveBottomNav(320,5,2).itemMinHeight>=90);assert.equal(responsiveBottomNav(768,4,1).indicatorWidth,40);assert.ok(responsiveBottomNav(NaN,0,NaN).itemMinHeight>=48)});
+
+test('icon generator and committed assets are reproducible',()=>{assert.match(execFileSync(process.execPath,['scripts/generate-nav-icons.mjs','--check'],{encoding:'utf8'}),/Verified 39 bundled icons/)});

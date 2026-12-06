@@ -12,8 +12,8 @@ export function Spinner({small=false,color=colors.primary}){
 export function Loading({label='Loading data…',compact=false,screen=false,lang='en'}){
  return <View accessibilityRole="progressbar" accessibilityLabel={tr(lang,label)} accessibilityLiveRegion="polite" style={[styles.loading,compact&&styles.compact,screen&&styles.screen]}><Spinner/><Text style={styles.loadingText}>{tr(lang,label)}</Text></View>;
 }
-export function BusyLabel({busy,label,children,color='#fff',textStyle}){
- return <View style={styles.inline} accessibilityLabel={busy?label:undefined} accessibilityLiveRegion="polite">{busy&&<Spinner small color={color}/>}<Text style={[textStyle,styles.busyText]}>{children}</Text></View>;
+export function BusyLabel({busy,label,children,color='#fff',textStyle,leadingIcon,rtl=false}){
+ return <View style={[styles.inline,rtl&&{flexDirection:'row-reverse'}]} accessibilityLabel={busy?label:undefined} accessibilityLiveRegion="polite">{busy?<Spinner small color={color}/>:leadingIcon}<Text style={[textStyle,styles.busyText]}>{children}</Text></View>;
 }
 const styles=StyleSheet.create({ring:{width:32,height:32,borderWidth:3,borderRadius:16},small:{width:18,height:18,borderRadius:9,borderWidth:2},loading:{minHeight:120,alignItems:'center',justifyContent:'center',padding:20,gap:8},loadingText:{color:colors.muted,fontSize:14,textAlign:'center',flexShrink:1},busyText:{flexShrink:1,textAlign:'center'},compact:{minHeight:58,flexDirection:'row',padding:10},screen:{flex:1},inline:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,flexWrap:'wrap'}});
 

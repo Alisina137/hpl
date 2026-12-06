@@ -59,3 +59,6 @@ Set the runtime variable only after verifying installed version; it is a manual 
 
 ## Release boundary
 CI is automated verification, not physical-device certification. Attachment files are capped database-backed review/pilot storage (100 MiB raw total); no malware scanner. Push delivery, Android camera, OS sharing, Firebase and real user accessibility are not certified until tested. High-volume notification queries and storage need separate load benchmarking. No APK, OTA, backend deploy, or live database mutation is performed by Phase 6L.
+
+## Phase 7H follow-up
+Use [Phase 7H acceptance](PHASE-7H-ACCEPTANCE.md) to record real Android acceptance results. The expanded in-app icon set is JavaScript-bundled artwork, not a change to the native launcher asset. Regenerate with `node scripts/generate-nav-icons.mjs` and verify with `node scripts/generate-nav-icons.mjs --check`.

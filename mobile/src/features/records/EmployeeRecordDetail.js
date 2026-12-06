@@ -29,7 +29,7 @@ export default function EmployeeRecordDetail({lang,user,selected,closeRecord,bus
      {!selected.allowed_statuses?.length&&<Text style={styles.caption}>{tt('No further status change')}</Text>}
      <LogicalRow lang={lang}><Text style={styles.label}>{tt('Field note')}</Text><Text style={styles.caption}>{formatNumber(lang,fieldNote.length)} / {formatNumber(lang,1000)}</Text></LogicalRow>
      <TextInput accessibilityLabel={tt('Field note')} editable={!blocked} multiline maxLength={1000} value={fieldNote} onChangeText={setFieldNote} placeholder={tt('Add or update a field note')} style={[base.input,styles.note]}/>
-     <ActionButton label={tt('Save task update')} busy={busy} disabled={blocked||!body} onPress={save}/>
+     <ActionButton icon="save" lang={lang} label={tt('Save task update')} busy={busy} disabled={blocked||!body} onPress={save}/>
     </Card>}
     <Card style={styles.card}><Text accessibilityRole="header" style={styles.heading}>{tt('Task information')}</Text>{fields.length?fields.map(([key,label,value])=><View key={key} style={styles.field}><Text style={styles.caption}>{tt(label)}</Text><Text selectable style={styles.value}>{localizedFieldValue(lang,key,value)}</Text></View>):<Text style={styles.caption}>{tt('No additional task information')}</Text>}{!canEdit&&selected.payload?.field_note?<View style={styles.field}><Text style={styles.caption}>{tt('Field note')}</Text><Text style={styles.value}>{selected.payload.field_note}</Text></View>:null}</Card>
     <Pressable accessibilityRole="button" accessibilityState={{expanded:metadata}} onPress={()=>setMetadata(v=>!v)} style={styles.metadata}><Text style={styles.label}>{tt('Task metadata')}</Text><Text style={styles.caption}>{metadata?'−':'+'}</Text></Pressable>

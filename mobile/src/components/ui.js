@@ -1,15 +1,16 @@
 import React from 'react';
 import {Pressable,StyleSheet,View} from 'react-native';
 import {Text} from '../../typography';
+import NavIcon from '../navigation/NavIcon';
 import {BusyLabel} from '../../Loading';
 import {tr,isRTL} from '../../localization';
 import {colors,radius,size,spacing,type} from '../theme/tokens';
 import {styles as base} from '../theme/styles';
 import {statusColors} from '../domain/presentation';
-export function ActionButton({label,onPress,busy=false,disabled=false,variant='primary',style,textStyle,accessibilityLabel}){
+export function ActionButton({label,onPress,busy=false,disabled=false,variant='primary',style,textStyle,accessibilityLabel,icon,lang='en'}){
  const secondary=variant==='secondary',blocked=busy||disabled;
  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel||label} accessibilityState={{busy,disabled:blocked}} disabled={blocked} onPress={onPress} style={({pressed})=>[base.button,secondary&&styles.secondary,style,disabled&&!busy&&styles.disabled,pressed&&!blocked&&styles.pressed]}>
-  <BusyLabel busy={busy} label={accessibilityLabel||label} color={secondary?colors.primary:colors.onPrimary} textStyle={[base.buttonText,styles.buttonText,secondary&&styles.secondaryText,textStyle]}>{label}</BusyLabel>
+  <BusyLabel leadingIcon={icon?<NavIcon name={icon} size={19} color={secondary?colors.primary:colors.onPrimary}/>:null} rtl={isRTL(lang)} busy={busy} label={accessibilityLabel||label} color={secondary?colors.primary:colors.onPrimary} textStyle={[base.buttonText,styles.buttonText,secondary&&styles.secondaryText,textStyle]}>{label}</BusyLabel>
  </Pressable>
 }
 export function ChoiceChip({label,selected=false,onPress,disabled=false,role='button',style}){
