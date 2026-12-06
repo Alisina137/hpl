@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "FieldOps Suite",
+    "name": "HPL",
     "slug": "fieldops-suite",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
@@ -10,7 +10,11 @@
       "runtimeVersion": {
         "policy": "appVersion"
       },
-      "versionCode": 5
+      "versionCode": 6,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/hpl-icon.png",
+        "backgroundColor": "#06274E"
+      }
     },
     "plugins": [
       "expo-secure-store",
@@ -18,7 +22,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow FieldOps Suite to take record photos and scan record labels.",
+          "cameraPermission": "Allow HPL to take record photos and scan record labels.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
@@ -39,6 +43,7 @@
     "ios": {},
     "runtimeVersion": {
       "policy": "fingerprint"
-    }
+    },
+    "icon": "./assets/hpl-icon.png"
   }
 }

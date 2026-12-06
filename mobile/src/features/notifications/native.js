@@ -4,7 +4,7 @@ import {Platform} from 'react-native';
 export const channelId='fieldops-activity';
 export async function registerPush(){
  if(Platform.OS!=='android')throw Error('Push registration failed. Check Android permissions and configuration.');
- await Notifications.setNotificationChannelAsync(channelId,{name:'FieldOps activity',importance:Notifications.AndroidImportance.DEFAULT});
+ await Notifications.setNotificationChannelAsync(channelId,{name:'HPL activity',importance:Notifications.AndroidImportance.DEFAULT});
  let permission=await Notifications.getPermissionsAsync();if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
  if(!permission.granted)throw Error('Notification permission was not granted.');
  const projectId=Constants.expoConfig?.extra?.eas?.projectId??Constants.easConfig?.projectId;if(!projectId)throw Error('Push registration failed. Check Android permissions and configuration.');

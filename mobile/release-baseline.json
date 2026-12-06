@@ -1,6 +1,6 @@
 {
-  "runtime": "1.4.0",
-  "versionCode": 5,
+  "runtime": "1.4.1",
+  "versionCode": 6,
   "owner": "alisina137",
   "slug": "fieldops-suite",
   "package": "com.fieldopssuite.demo",
@@ -27,7 +27,8 @@
     "react-native": "0.86.3"
   },
   "lockFingerprint": "2ae4b5929c165fd9",
-  "appFingerprint": "031470971965608d",
+  "appFingerprint": "c746a4caa21a8191",
   "configFingerprint": "b402ecca2bbec489",
-  "easFingerprint": "05013d11328500ab"
+  "easFingerprint": "05013d11328500ab",
+  "brandIconSha256": "eb3dc6560a0cebd1d8130913dca67a15adcc01d7d59a8d98d5597efc6b56fe4f"
 }

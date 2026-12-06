@@ -1,6 +1,6 @@
-# HPL FieldOps consolidated Android release — 1.4.0
+# HPL FieldOps consolidated Android release — 1.4.1
 
-**Scope:** Phase 6A–6L code, Android package com.fieldopssuite.demo, existing Expo project alisina137/fieldops-suite, preview channel/environment, runtime 1.4.0 and Android versionCode 5. No new Expo project, no repeat APK per phase. The APK is not created by these checks. Only build after CI is green, database migration 010 and Render backend deployment are verified, and the operator explicitly approves. Prior runtime APKs cannot install native modules using OTA.
+**Scope:** Phase 6A–6L code and approved HPL branding, Android package com.fieldopssuite.demo, existing Expo project alisina137/fieldops-suite, preview channel/environment, runtime 1.4.1 and Android versionCode 6. No new Expo project, no repeat APK per phase. Branding 1.4.1 supersedes installed 1.4.0 because Android launcher labels and icons are native resources. Native dependencies and Firebase configuration are unchanged. The APK is not created by these checks. Only build after CI is green, database migration 010 and Render backend deployment are verified, and the operator explicitly approves. Prior runtime APKs cannot install native modules using OTA.
 
 ## 1. Preflight (PowerShell)
 ```powershell
@@ -33,7 +33,7 @@ cd D:\projects\hpl\mobile
 npm run release:check
 npx eas-cli build --platform android --profile preview
 ```
-Install the resulting signed APK as an upgrade, keeping the same Android package/signing key. Confirm app version 1.4.0, login, session restore and preview channel. Do not uninstall unless troubleshooting demands it. No build is initiated by the release check.
+Install the resulting signed APK as an upgrade, keeping the same Android package/signing key. Confirm app version 1.4.1, login, session restore and preview channel. Do not uninstall unless troubleshooting demands it. No build is initiated by the release check.
 
 ## 4. Physical Android acceptance
 Use a test account and non-sensitive fixtures, not real credentials in exported documents.
@@ -52,7 +52,7 @@ After the consolidated APK is installed and verified, publish a small compatible
 cd D:\projects\hpl
 git pull --ff-only origin main
 cd mobile
-$env:HPL_INSTALLED_RUNTIME = "1.4.0"
+$env:HPL_INSTALLED_RUNTIME = "1.4.1"
 npm run update:preview -- --message "Compatible HPL mobile update"
 ```
 Set the runtime variable only after verifying installed version; it is a manual assertion, not a device probe. The baseline must be deliberately reviewed and regenerated for future native changes. If an OTA regression occurs, republish a previously verified compatible update or use Expo's rollback controls; do not roll the database back blindly. Confirm backup and data compatibility first.

@@ -2392,9 +2392,9 @@ export const messages=Object.freeze({
     "بارگیری جلسات",
     "ناستې پورته کېږي"
   ],
-  "Starting FieldOps Suite…": [
-    "راه‌اندازی FieldOps Suite…",
-    "FieldOps Suite پیلېږي…"
+  "Starting HPL…": [
+    "راه‌اندازی HPL…",
+    "HPL پیلېږي…"
   ],
   "Working…": [
     "در حال اجرا…",
