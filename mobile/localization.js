@@ -26,7 +26,7 @@ export const messages=Object.freeze({
  "Selection changed. Reload records before continuing.":["انتخاب تغییر کرد. سوابق را دوباره بارگیری کنید.","ټاکنه بدله شوه. ریکارډونه بیا پورته کړئ."],
  "Select 1–20 records and an eligible employee or unassigned.":["۱ تا ۲۰ سابقه و کارمند واجد شرایط یا بدون واگذاری انتخاب کنید.","۱–۲۰ ریکارډونه او وړ کارکوونکی یا بې سپارنې وټاکئ."],
  "Invalid or duplicate record selection":["انتخاب سابقه نامعتبر یا تکراری","ناسمه یا تکراري ټاکنه"],
- "Report limit exceeded. Archive inactive records or contact your administrator.":["حد گزارش بیش از اندازه است. با مدیر تماس بگیرید.","د راپور حد اوښتی دی. له مدیر سره اړیکه ونیسئ."],
+ "Report exceeds 10,000 active records. Contact your administrator.":["حد گزارش بیش از اندازه است. با مدیر تماس بگیرید.","د راپور حد اوښتی دی. له مدیر سره اړیکه ونیسئ."],
  "Task type":["نوع وظیفه","د دندې ډول"],
  "Site access instructions":["رهنمود دسترسی به ساحه","ساحې ته د لاسرسي لارښوونې"],
  "Safety instructions":["رهنمود ایمنی","د خوندیتوب لارښوونې"],
