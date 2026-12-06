@@ -12,7 +12,7 @@ test('all five domains have Dari and Pashto display labels with stable canonical
  assert.equal(localizedFieldValue('ps','serial','AST-101'),'AST-101');
 });
 test('Kabul dates use Afghan Solar Hijri names, English Gregorian, and preserve midnight boundary',()=>{
- const date='2026-12-05T10:00:00Z';assert.match(formatKabul('en',date),/5 Dec 2026.*14:30/);assert.match(formatKabul('fa',date),/قوس.*14:30/);assert.match(formatKabul('ps',date),/لیندۍ.*14:30/);
+ const date='2026-12-05T10:00:00Z';assert.match(formatKabul('en',date),/5 Dec 2026.*14:30/);assert.match(formatKabul('fa',date),/قوس.*۱۴:۳۰/);assert.match(formatKabul('ps',date),/لیندۍ.*۱۴:۳۰/);
  assert.match(formatKabul('en','2026-12-04T20:00:00Z'),/5 Dec 2026.*00:30/);
  assert.equal(formatKabul('en',null),'Not recorded');assert.match(formatKabul('fa','2026-12-05',false),/قوس/);
 });
