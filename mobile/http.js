@@ -4,7 +4,7 @@ export async function http(url,options={},kind='json',timeout=30000){
  try{
   const response=await fetch(url,{...options,signal:controller.signal});
   if(!response.ok){let data;try{data=await response.json()}catch{}throw Object.assign(Error(data?.error||'Request failed'),{status:response.status,code:data?.code,latest:data?.latest,retryAfter:response.headers.get('Retry-After')})}
-  let data;try{data=kind==='blob'?await response.blob():await response.json()}catch(error){if(controller.signal.aborted)throw error;throw Object.assign(Error('Unexpected response from server. Try again.'),{code:'INVALID_RESPONSE'})}
+  let data;try{data=kind==='blob'?await response.blob():kind==='text'?await response.text():await response.json()}catch(error){if(controller.signal.aborted)throw error;throw Object.assign(Error('Unexpected response from server. Try again.'),{code:'INVALID_RESPONSE'})}
   return {data,headers:response.headers,status:response.status};
  }catch(error){
   if(controller.signal.aborted)throw Object.assign(Error('Request timed out. Check your connection and retry.'),{code:'REQUEST_TIMEOUT'});

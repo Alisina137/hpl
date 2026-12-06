@@ -45,3 +45,6 @@ Activity timeline with server-side filters and sanitized event details; record h
 
 ### 6G — PDF completion
 Native PDF generation, Android save-to-selected-folder and PDF sharing implemented; retain text sharing and existing web PDF. Android runtime 1.1.0, requires new APK; no database/API change. Native PDF acceptance (Latin/Dari/Pashto, long password, save/cancel/share, cleanup) remains pending. 6I can reuse these native document modules.
+
+## 6I — CSV transfers and document sharing
+Native CSV selection and template saving; server preview/confirm, idempotent replay, row reports, import history, export preview/filters/history, authenticated file save/share. Manager/admin scope only. 1.2.0 Android runtime due to document picker. Existing backend unchanged; device acceptance pending. No attachments or cloud storage yet.

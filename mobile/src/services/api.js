@@ -13,3 +13,5 @@ export function recordListPath(module,{search='',status='',tab='records',page=1,
 export function mobileRecordListPath(module,{search='',status='',assignment='all',page=1,metric='',sort='recent',fieldValue='',archive='active',date=''}={}){
  const params={q:search,status,assignment,page,metric,sort,fieldValue,archive,date};return '/'+module+'/mobile-records?'+Object.entries(params).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
 }
+
+export async function requestCsv(server,path,credential){const {data,headers}=await http(apiUrl(server,path),{method:'GET',headers:{Authorization:'Bearer '+credential,Accept:'text/csv'}},'text',60000);if(!/^text\/csv(?:;|$)/i.test(headers.get('Content-Type')||''))throw Object.assign(Error('Unexpected CSV response'),{code:'INVALID_RESPONSE'});return {csv:data,count:headers.get('X-Export-Count')}}

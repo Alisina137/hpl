@@ -2,7 +2,7 @@
   "expo": {
     "name": "FieldOps Suite",
     "slug": "fieldops-suite",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
@@ -10,7 +10,7 @@
       "runtimeVersion": {
         "policy": "appVersion"
       },
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       "expo-secure-store"
