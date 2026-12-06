@@ -36,6 +36,8 @@ export function useModalFocus(active,onClose){
    stack.splice(stack.indexOf(token),1);for(const element of changed)element.inert=false;
    document.body.style.overflow=previousOverflow;
    requestAnimationFrame(()=>{if(stack.length){const next=stack.at(-1).root;if(next.contains(previous)&&available(previous))previous.focus({preventScroll:true});return}
+    // A user may have already moved focus after closing; never steal that focus.
+    if(available(document.activeElement)&&document.activeElement!==document.body&&document.activeElement!==document.documentElement&&!root.contains(document.activeElement))return;
     if(available(previous))previous.focus({preventScroll:true});
     else document.getElementById('main-content')?.focus({preventScroll:true});
    });

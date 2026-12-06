@@ -37,7 +37,7 @@ try{
  await page.getByRole('heading',{name:'Organization overview',exact:true}).waitFor();
  const sidebar=page.locator('#workspace-navigation'),main=page.locator('#main-content');
  assert.ok(await sidebar.isVisible());
- await page.getByRole('button',{name:'Notifications',exact:true}).click();const notifications=page.getByRole('dialog',{name:'Notifications'});await notifications.waitFor();await notifications.getByText('No notifications match this filter.').waitFor();await page.keyboard.press('Escape');await notifications.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'Notifications',exact:true}).click();const notifications=page.getByRole('dialog',{name:'Notifications'});await notifications.waitFor();await notifications.getByText('No notifications match this filter.').waitFor();await page.keyboard.press('Escape');await notifications.waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement?.classList.contains('notification-trigger'));
  await page.locator('.skip-main').focus();await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(()=>document.activeElement.id),'main-content');
  const profile=page.locator('.profile-trigger');await profile.click();
@@ -57,7 +57,7 @@ try{
  const box=await sidebar.boundingBox();assert.ok(Math.abs(box.x+box.width-390)<3,'RTL drawer does not open at right edge');
  await sidebar.locator('nav button').nth(1).click();await sidebar.waitFor({state:'hidden'});
  await page.getByRole('heading',{name:'عملیات ساحوی',exact:true}).waitFor();
- await page.getByRole('button',{name:'تحلیل و کیفیت داده‌ها',exact:true}).click();const analytics=page.locator('.analytics-panel');await analytics.locator('table').waitFor();assert.equal(await analytics.locator('.analytics-chart>div').count(),30);await analytics.getByRole('button',{name:'۷ روز',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.analytics-chart>div').length===7);await page.getByRole('button',{name:'سوابق',exact:true}).click();
+ await page.getByRole('button',{name:'تحلیل و کیفیت داده‌ها',exact:true}).click();const analytics=page.locator('.analytics-panel');await analytics.locator('table').waitFor();assert.equal(await analytics.locator('.analytics-chart>div').count(),30);await analytics.getByRole('button',{name:'۷ روز',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.analytics-chart>div').length===7);await page.locator('.tabs[aria-label]').first().getByRole('button').first().click();
  const queues=page.locator('.department-queues');await queues.getByRole('button').first().click();await queues.getByText('سابقه‌ای در این صف نیست.',{exact:true}).waitFor();
  await page.locator('.heading .primary').click();const form=page.getByRole('dialog');await form.waitFor();
  const date=form.locator('.local-date input');await date.fill('۱۴۰۵/۰۷/۳۱');assert.equal(await date.evaluate(el=>el.checkValidity()),false);
