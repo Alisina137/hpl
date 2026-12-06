@@ -69,6 +69,7 @@ test('authenticated dashboard and drilldown share counts; exclude archived and o
   const created=await send('/operations/records',boss,'POST',fixture,201),path='/operations/records/'+created.id;
   await send(path,boss,'PATCH',{version:1,name:'Edited fixture'},200);
   await send(path+'/assign',boss,'PATCH',{version:1,userId:employee.id},409);
+  await get(path+'/attachments',worker,404);
   await send(path+'/assign',boss,'PATCH',{version:2,userId:employee.id},200);
   const assignedNotice=await get('/me/notifications',worker);assert.ok(assignedNotice.items.some(n=>n.external_key==='MANAGE-1'&&n.kind==='assignment'));
   const sample=Buffer.from('%PDF-1.4\nfixture\n%%EOF').toString('base64');
