@@ -43,7 +43,7 @@ function jpegValid(b){
  return false;
 }
 export function detectType(b){
- if(b.length>=12&&/^%PDF-(?:1\\.[0-7]|2\\.0)(?:\\r|\\n)/.test(b.subarray(0,12).toString('latin1'))&&/%%EOF[\\x00\\x09\\x0a\\x0c\\x0d\\x20]*$/.test(b.subarray(Math.max(0,b.length-1024)).toString('latin1')))return 'application/pdf';
+ if(b.length>=12&&/^%PDF-(?:1\.[0-7]|2\.0)(?:\r|\n)/.test(b.subarray(0,12).toString('latin1'))&&/%%EOF[\x00\x09\x0a\x0c\x0d\x20]*$/.test(b.subarray(Math.max(0,b.length-1024)).toString('latin1')))return 'application/pdf';
  if(jpegValid(b))return 'image/jpeg';
  if(pngValid(b))return 'image/png';
  return null;
@@ -58,7 +58,7 @@ export function validateAttachment(input){
  const b=decodeContent(content);
  if(!b)throw error('Invalid attachment or file exceeds 2 MB');
  const mime=detectType(b);if(!mime)throw error('Only JPEG, PNG and PDF attachments are accepted');
- let base=name.normalize('NFKC').replace(/[\\\\/\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]/g,'_').replace(/\\.[^.]*$/,'').trim().replace(/^\\.+|[. ]+$/g,'').slice(0,80);
+ let base=name.normalize('NFKC').replace(/[\\/\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'_').replace(/\.[^.]*$/,'').trim().replace(/^\.+|[. ]+$/g,'').slice(0,80);
  if(!base)base='attachment';
  return {id:randomUUID(),name:base+types[mime],mime,bytes:b.length,digest:createHash('sha256').update(b).digest('hex'),content};
 }

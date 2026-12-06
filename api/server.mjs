@@ -22,11 +22,11 @@ app.use('/api',apiSecurity(originAllowlist()));
 const reportDays=retentionDays();
 const limits=authLimiters(),dummyHash=bcrypt.hashSync(randomBytes(24).toString('hex'),12);
 const normalJson=express.json({limit:'1mb'}),importJson=express.json({limit:'4mb'}),attachmentJson=express.json({limit:'3mb',inflate:false});
-const attachmentUploadPath=/^\\/api\\/[^/]+\\/records\\/\\d+\\/attachments\\/?$/;
+const attachmentUploadPath=/^\/api\/[^/]+\/records\/[^/]+\/attachments\/?$/i;
 app.use((req,res,next)=>{
  // Large attachment bodies are accepted only after authentication and scope checks.
  if(req.method==='POST'&&attachmentUploadPath.test(req.path))return next();
- return req.method==='POST'&&/^\\/api\\/[^/]+\\/import(?:\\/preview)?\\/?$/.test(req.path)?importJson(req,res,next):normalJson(req,res,next);
+ return req.method==='POST'&&/^\/api\/[^/]+\/import(?:\/preview)?\/?$/.test(req.path)?importJson(req,res,next):normalJson(req,res,next);
 });
 const attachmentUploads=createLimiter({limit:30,windowMs:600000}),attachmentDownloads=createLimiter({limit:120,windowMs:600000});
 const attachmentLimit=limiter=>(req,res,next)=>{const result=limiter.take(String(req.user.id));if(!result.ok){res.set('Retry-After',String(result.retryAfter));return fail(res,429,'Too many attempts. Try again later.')}next()};
