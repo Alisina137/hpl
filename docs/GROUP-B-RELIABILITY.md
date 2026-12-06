@@ -1,0 +1,6 @@
+# Group B — Phases 15–17 (architecture and reliability)
+Baseline: Group A main 2735856; schema 11, Android runtime 1.4.1.
+- Phase 15: extract HTTP error middleware and share pure connection/access-state policy between web and mobile, retaining existing API response contracts and route modules. Keep larger server/router refactoring incremental to avoid regressions.
+- Phase 16: overview, workspace summary and mobile calendar run under existing session revalidation and account transaction lock; preserve response shape, no migration. Server errors retain sanitized correlation IDs.
+- Phase 17: web connection state rejects older outcomes, access failures clear stale rows/overview, guard duplicate record mutations and refresh after uncertain connectivity failures without replaying writes; mobile reuses access and sequence policy and handles synchronous loader errors. No offline writes or automatic retries.
+Verify npm test, npm run test:postgres, npm run build:web, real PostgreSQL CI, browser checks, Android bundle/release checks and live smoke before OTA. Physical devices and actual network interruptions still require operator acceptance. This is targeted work, not a comprehensive refactor of every component. Outstanding Group A security approval remains separate.
