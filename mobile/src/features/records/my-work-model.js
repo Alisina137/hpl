@@ -2,7 +2,7 @@ import {cardFields,defaultRecordOptions} from './model.js';
 import {scheduleFields} from './calendar-model.js';
 export const myWorkDefaultMetric='outstanding';
 export const myWorkTabs=Object.freeze([['outstanding','Active work'],['attention','Needs attention'],['finished','Finished'],['all','All work']]);
-export const recordBrowseTabs=Object.freeze([['outstanding','Active records'],['attention','Needs attention'],['finished','Finished records'],['all','All records']]);
+export const recordBrowseTabs=Object.freeze([['outstanding','Unfinished records'],['attention','Needs attention'],['finished','Finished records'],['all','All records']]);
 export function recordBrowseSelection(metric,filter,options=defaultRecordOptions){
  if(options.archive!=='active')return 'archive';
  return myWorkSelection(metric,filter,options);
@@ -19,6 +19,7 @@ export function myWorkSelection(metric,filter,options=defaultRecordOptions){
 export function myWorkFilterCount(metric,filter,options=defaultRecordOptions){return Number(myWorkSelection(metric,filter,options)==='custom')+Number(!!filter&&!!metric&&!myWorkTabs.some(([k])=>k===metric))+Number(!!options.fieldValue)+Number(options.sort!=='recent')+Number(!!options.date)}
 export function compactWorkFields(module,payload){const fields=cardFields(module,payload).filter(([k])=>k!=='priority');const schedule=scheduleFields[module];return [...fields.filter(([k])=>k===schedule),...fields.filter(([k])=>k!==schedule)].slice(0,2)}
 export const myWorkMessages=Object.freeze({
+ 'Unfinished records':['سوابق ناتمام','نابشپړ ریکارډونه'],
  'Department records':['سوابق بخش','د څانګې ریکارډونه'],
  'Search department records':['جستجوی سوابق بخش','د څانګې ریکارډونه ولټوئ'],
  'No active records':['سابقه فعالی نیست','فعال ریکارډ نشته'],
