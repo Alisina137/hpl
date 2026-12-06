@@ -54,3 +54,6 @@ Scoped in-app feed, unread/read controls, real date reminders, activity alerts, 
 
 ## 6K — Attachments, camera, scanning and connectivity
 Database-backed bounded attachments, native document picker and camera, exact workspace scan lookup, authenticated save/share, current-session foreground recovery, no offline writes. Migration 010 required. Native runtime 1.4.0 reserved for consolidated build after 6L; no APK or OTA published during 6K. File signature checks are not antivirus; storage limits intended for review/pilot use. Device acceptance pending.
+
+## 6L — Localization, accessibility, performance and final release preparation
+Improved localized date/time and number formatting, RTL/accessibility, notification list rendering, connection request sequencing, attachment preview cleanup, and expanded SQLite/pg-mem/real PostgreSQL regression coverage. Added a frozen 1.4.0 native configuration baseline and explicit OTA runtime check. No new native dependency, no runtime bump beyond 6K. Actual phone acceptance, live push and production-scale load/security testing are separate release gates; no automatic deployment or build.

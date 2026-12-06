@@ -2938,7 +2938,8 @@ export const language=value=>['en','fa','ps'].includes(value)?value:'en';
 export const isRTL=value=>language(value)!=='en';
 export function tr(lang,key){if(key==null)return '';const s=String(key),entry=Object.hasOwn(messages,s)?messages[s]:null;return lang==='fa'?entry?.[0]??s:lang==='ps'?entry?.[1]??s:s}
 const locales={en:'en-GB',fa:'fa-AF',ps:'ps-AF'};
-export function formatNumber(lang,value){if(value==null||value==='—')return '—';return new Intl.NumberFormat(locales[language(lang)],{maximumFractionDigits:2}).format(Number(value))}
+const numberFormatters=new Map();
+export function formatNumber(lang,value){if(value==null||value==='—'||!Number.isFinite(Number(value)))return '—';const locale=locales[language(lang)];if(!numberFormatters.has(locale))numberFormatters.set(locale,new Intl.NumberFormat(locale,{maximumFractionDigits:2}));return numberFormatters.get(locale).format(Number(value))}
 const months={fa:['حمل','ثور','جوزا','سرطان','اسد','سنبله','میزان','عقرب','قوس','جدی','دلو','حوت'],ps:['وری','غویی','غبرګولی','چنګاښ','زمری','وږی','تله','لړم','لیندۍ','مرغومی','سلواغه','کب']};
 function parseDate(value){if(value==null||value==='')return null;if(typeof value==='number'){const d=new Date(value);return Number.isFinite(d.getTime())?d:null}if(value instanceof Date)return Number.isFinite(value.getTime())?value:null;let s=String(value);if(/^\d{4}-\d{2}-\d{2}$/.test(s))s+='T12:00:00Z';else if(!/(?:Z|[+-]\d{2}:\d{2})$/i.test(s))s=s.replace(' ','T')+'Z';const date=new Date(s);return Number.isFinite(date.getTime())?date:null}
 const dateFormatters=new Map();

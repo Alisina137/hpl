@@ -8,7 +8,9 @@
     "android": "expo start --android",
     "web": "expo start --web",
     "configure:updates": "node scripts/configure-updates.mjs",
-    "update:preview": "eas update --channel preview --platform android --environment preview"
+    "update:preview": "eas update --channel preview --platform android --environment preview",
+    "release:check": "node scripts/verify-release.mjs",
+    "preupdate:preview": "node scripts/verify-release.mjs --ota"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "0.4.2",

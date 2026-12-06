@@ -34,4 +34,4 @@ console.log('Expo Update configuration verified and saved.');
 console.log('Project: '+(config.owner||'alisina137')+'/'+config.slug);
 console.log('Android package: '+config.android.package);
 console.log('Channel: preview | Android runtime: appVersion (bump version on native changes); iOS: fingerprint | Check: on launch');
-console.log('Next: set the preview environment API URL, commit config and dependencies, then build a new APK.');
+console.log('Run npm run release:check; build only for a reviewed native change. Use EAS Update for compatible JavaScript changes.');
