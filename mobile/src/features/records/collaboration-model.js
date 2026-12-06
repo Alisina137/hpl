@@ -92,7 +92,8 @@ export const collaborationMessages=Object.freeze({
   "کتنه بدله شوه. تازه یې کړئ او بیا هڅه وکړئ."
  ]
 });
-export const collaborationText=(lang,key,fallback)=>collaborationMessages[key]?.[lang==='fa'?0:lang==='ps'?1:-1]??fallback(lang,key);
+const actionLabels={'workflow comment':'Workflow comment','review requested':'Review requested','review approved':'Review approved','review changes requested':'Review changes requested'};
+export const collaborationText=(lang,key,fallback)=>collaborationMessages[actionLabels[key]||key]?.[lang==='fa'?0:lang==='ps'?1:-1]??fallback(lang,actionLabels[key]||key);
 export const collaborationPath=record=>'/'+record.module+'/records/'+record.id+'/collaboration';
 export const noteRequired=action=>action==='comment'||action==='reject';
-export const validNote=(action,note)=>typeof note==='string'&&note.trim().length<=500&&(!noteRequired(action)||!!note.trim());
+export const validNote=(action,note)=>typeof note==='string'&&!note.includes('\0')&&note.trim().length<=500&&(!noteRequired(action)||!!note.trim());

@@ -47,6 +47,7 @@ export function buildNotices(user,rows,events,day){
  const groups=[],operations=new Map();
  for(const e of events){
   const row=current.get(str(e.record_id)),kind=eventKind(e);if(!row||str(e.actor_id)===str(user.id)||!kind)continue;
+  if(user.role==='employee'&&['workflow comment','review requested','review approved','review changes requested'].includes(e.action)&&str(detailsOf(e).workflowAssignee)!==str(user.id))continue;
   if(kind==='assignment'&&user.role==='employee'){const changes=detailsOf(e).changes;if(!Array.isArray(changes)||!changes.some(c=>c.field==='Assignee ID'&&str(c.after)===str(user.id)))continue}
   const operation=operationId(e),id=operation?scopeKey(e)+'|'+operation:null;
   let group=id?operations.get(id):groups.at(-1);
