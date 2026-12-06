@@ -5,6 +5,7 @@ import {kabulDay,classify,dashboardSummary,dashboardFilters} from './mobile-dash
 import {retentionDays,reportExpired} from './retention.mjs';
 import {apiSecurity,originAllowlist,authLimiters,passwordWithinBcryptLimit,validPassword,createLimiter} from './security.mjs';
 import express from 'express';
+import {getReleaseReadiness} from './release-readiness.mjs';
 import {getOrganization,saveOrganization,setOnboarding,listFeedback,submitFeedback,reviewFeedback,missingPilotSchema} from './organization.mjs';
 import {createMonitoring,createReadiness,safeErrorCode,isDatabaseUnavailable} from './monitoring.mjs';
 import bcrypt from 'bcryptjs';
@@ -148,6 +149,10 @@ const pilotResponse=(work)=>async(req,res)=>{
  try{const data=await db.transaction(async()=>{await lockAccounts();await verifySession(req);const fresh=await db.prepare('SELECT id,role,module,account_version FROM users WHERE id=?').get(req.user.id);return work(req,fresh)});res.json(data)}
  catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(missingPilotSchema(e))return fail(res,503,'Organization setup requires database migration 011');throw e}
 };
+app.get('/api/admin/release-readiness',pilotResponse((_req,user)=>{
+ if(user.role!=='admin')throw accountError(403,'Admin access required');
+ return getReleaseReadiness(db,user,{revision:revision(),realPostgres,pushAvailable:pushEnabled()});
+}));
 app.get('/api/organization',pilotResponse((_req,user)=>getOrganization(db,user)));
 app.patch('/api/organization',pilotResponse((req,user)=>saveOrganization(db,user,req.body)));
 app.patch('/api/me/onboarding',pilotResponse((req,user)=>setOnboarding(db,user,req.body)));

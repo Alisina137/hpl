@@ -20,7 +20,9 @@
     "db:audit": "node scripts/postgres-audit.mjs",
     "db:backup-postgres": "node scripts/postgres-backup.mjs backup",
     "db:verify-postgres-backup": "node scripts/postgres-backup.mjs verify",
-    "ops:health": "node scripts/check-health.mjs"
+    "ops:health": "node scripts/check-health.mjs",
+    "release:smoke": "node scripts/release-smoke.mjs",
+    "release:evidence": "node scripts/check-release-evidence.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

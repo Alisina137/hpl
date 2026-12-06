@@ -18,6 +18,9 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  });
  let ready=false;const deadline=Date.now()+30000;while(Date.now()<deadline&&child.exitCode===null&&!startupError){try{const r=await api('/health');if(r.status===200){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,100))}assert.ok(ready,'API failed to start (exit='+child.exitCode+'): '+startupError+'\n'+startupLog);
  const admin=await login('admin@demo.local'),logistics=await login('logistics@demo.local','logistics');
+ assert.equal((await api('/admin/release-readiness')).status,401);
+ assert.equal((await api('/admin/release-readiness',logistics)).status,403);
+ const release=await api('/admin/release-readiness',admin);assert.equal(release.status,200);assert.equal(release.data.releaseApproved,false);assert.equal(release.data.technicalReady,false);assert.equal(release.data.stage,'planning');assert.ok(release.data.checks.some(c=>c.key==='pilot_closed'&&c.status==='blocked'));assert.ok(release.data.checks.some(c=>c.key==='referential_integrity'&&c.status==='pass'));assert.ok(!JSON.stringify(release.data).includes(admin));assert.ok(!JSON.stringify(release.data).includes('admin@demo.local'));
  const org=await api('/organization',admin);assert.equal(org.status,200);assert.equal(org.data.config.stage,'planning');assert.equal(org.data.departments.length,5);
  const ownOrg=await api('/organization',logistics);assert.equal(ownOrg.status,200);assert.deepEqual(ownOrg.data.departments,[]);
  assert.equal((await api('/organization',logistics,'PATCH',{name:'Fixture',departments:['logistics'],stage:'planning',version:1})).status,403);
