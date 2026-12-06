@@ -7,6 +7,8 @@ export const colors=Object.freeze({
  danger:'#9d352d',dangerSurface:'#fff1eb',warning:'#79451d',warningSurface:'#fff6e8',
  focus:'#1b8070',overlay:'#102b31aa'
 });
+// A readable shared content measure on tablets and landscape screens.
+export const pageMaxWidth=760;
 export const spacing=Object.freeze({xs:4,sm:8,md:12,screen:20,card:20,section:24,screenTop:20,screenBottom:28,lg:20,xl:24,xxl:32});
 export const radius=Object.freeze({sm:6,input:10,card:14,sheet:22,pill:99});
 export const type=Object.freeze({caption:12,small:14,body:16,section:19,title:26,hero:32,metric:28});

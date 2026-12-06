@@ -10,12 +10,12 @@ export function Spinner({small=false,color=colors.primary}){
  return <Animated.View accessible={false} importantForAccessibility="no" style={[styles.ring,small&&styles.small,{borderColor:color==='#fff'?'rgba(255,255,255,.35)':'#d8e8e1',borderTopColor:color,borderRightColor:color,transform:[{rotate:rotation.interpolate({inputRange:[0,1],outputRange:['0deg','360deg']})}]}]}/>;
 }
 export function Loading({label='Loading data…',compact=false,screen=false,lang='en'}){
- return <View accessibilityRole="progressbar" accessibilityLabel={tr(lang,label)} accessibilityLiveRegion="polite" style={[styles.loading,compact&&styles.compact,screen&&styles.screen]}><Spinner/></View>;
+ return <View accessibilityRole="progressbar" accessibilityLabel={tr(lang,label)} accessibilityLiveRegion="polite" style={[styles.loading,compact&&styles.compact,screen&&styles.screen]}><Spinner/><Text style={styles.loadingText}>{tr(lang,label)}</Text></View>;
 }
 export function BusyLabel({busy,label,children,color='#fff',textStyle}){
- return <View style={styles.inline} accessibilityLabel={busy?label:undefined} accessibilityLiveRegion="polite">{busy?<Spinner small color={color}/>:<Text style={textStyle}>{children}</Text>}</View>;
+ return <View style={styles.inline} accessibilityLabel={busy?label:undefined} accessibilityLiveRegion="polite">{busy&&<Spinner small color={color}/>}<Text style={[textStyle,styles.busyText]}>{children}</Text></View>;
 }
-const styles=StyleSheet.create({ring:{width:32,height:32,borderWidth:3,borderRadius:16},small:{width:18,height:18,borderRadius:9,borderWidth:2},loading:{minHeight:120,alignItems:'center',justifyContent:'center',padding:20},compact:{minHeight:58,flexDirection:'row',padding:10},screen:{flex:1},inline:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,flexWrap:'wrap'}});
+const styles=StyleSheet.create({ring:{width:32,height:32,borderWidth:3,borderRadius:16},small:{width:18,height:18,borderRadius:9,borderWidth:2},loading:{minHeight:120,alignItems:'center',justifyContent:'center',padding:20,gap:8},loadingText:{color:colors.muted,fontSize:14,textAlign:'center',flexShrink:1},busyText:{flexShrink:1,textAlign:'center'},compact:{minHeight:58,flexDirection:'row',padding:10},screen:{flex:1},inline:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,flexWrap:'wrap'}});
 
 // Animate a loaded group, never each individual row. Keep a visible, stable layout
 // during refresh and do not rerun the animation when a form field is edited.

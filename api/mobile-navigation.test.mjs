@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {tabsFor,startTab,canNavigate,isRecordRoute,backDestination} from '../mobile/src/navigation/routes.js';
 import {normalizeEndpoint,defaultServer,REVIEW_API} from '../mobile/src/features/auth/connection.js';
 import {tr} from '../mobile/localization.js';
-import {bottomNavLayout} from '../mobile/src/navigation/layout.js';
+import {bottomNavLayout,responsiveBottomNav} from '../mobile/src/navigation/layout.js';
 import {ANDROID_NAV_CLEARANCE} from '../mobile/src/theme/system-bars.js';
 import {inflateSync} from 'node:zlib';
 import {navIconAssets} from '../mobile/src/navigation/nav-icon-assets.js';
@@ -45,3 +45,5 @@ test('compact navigation retains accessible touch height and system bar protecti
  assert.equal(n.itemMinHeight+2*n.verticalPadding,56);
  assert.equal(ANDROID_NAV_CLEARANCE,56);
 });
+
+test('responsive navigation retains default height and grows for large OS text',()=>{assert.equal(responsiveBottomNav(360,5,1).itemMinHeight,48);assert.ok(responsiveBottomNav(240,5,1).indicatorWidth<=40);assert.ok(responsiveBottomNav(320,5,2).itemMinHeight>=90);assert.equal(responsiveBottomNav(768,4,1).indicatorWidth,40);assert.ok(responsiveBottomNav(NaN,0,NaN).itemMinHeight>=48)});
