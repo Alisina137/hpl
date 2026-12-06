@@ -5,6 +5,7 @@ import {kabulDay,classify,dashboardSummary,dashboardFilters} from './mobile-dash
 import {retentionDays,reportExpired} from './retention.mjs';
 import {apiSecurity,originAllowlist,authLimiters,passwordWithinBcryptLimit,validPassword,createLimiter} from './security.mjs';
 import express from 'express';
+import {getOrganization,saveOrganization,setOnboarding,listFeedback,submitFeedback,reviewFeedback,missingPilotSchema} from './organization.mjs';
 import {createMonitoring,createReadiness,safeErrorCode,isDatabaseUnavailable} from './monitoring.mjs';
 import bcrypt from 'bcryptjs';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
@@ -141,6 +142,18 @@ app.patch('/api/me/locale',async(req,res)=>{
 });
 app.use('/api',(req,res,next)=>req.user.must_change_password?fail(res,403,'Change your temporary password to continue'):next());
 app.get('/api/admin/diagnostics',async(req,res)=>{if(req.user.role!=='admin')return fail(res,403,'Admin access required');try{await verifySession(req)}catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);throw e}const state=await readiness();res.json({revision:revision(),database:{ready:state.ok,checkedAt:new Date(state.checkedAt).toISOString()},...monitoring.snapshot()})});
+// Organization and pilot routes precede department middleware. Old schema remains
+// operational until the separately approved additive migration is applied.
+const pilotResponse=(work)=>async(req,res)=>{
+ try{const data=await db.transaction(async()=>{await lockAccounts();await verifySession(req);const fresh=await db.prepare('SELECT id,role,module,account_version FROM users WHERE id=?').get(req.user.id);return work(req,fresh)});res.json(data)}
+ catch(e){if(e.httpStatus)return fail(res,e.httpStatus,e.message);if(missingPilotSchema(e))return fail(res,503,'Organization setup requires database migration 011');throw e}
+};
+app.get('/api/organization',pilotResponse((_req,user)=>getOrganization(db,user)));
+app.patch('/api/organization',pilotResponse((req,user)=>saveOrganization(db,user,req.body)));
+app.patch('/api/me/onboarding',pilotResponse((req,user)=>setOnboarding(db,user,req.body)));
+app.get('/api/pilot/feedback',pilotResponse((req,user)=>listFeedback(db,user,req.query)));
+app.post('/api/pilot/feedback',pilotResponse((req,user)=>submitFeedback(db,user,req.body)));
+app.patch('/api/pilot/feedback/:id',pilotResponse((req,user)=>reviewFeedback(db,user,req.params.id,req.body)));
 app.get('/api/modules',(req,res)=>res.json(Object.fromEntries(Object.entries(modules).filter(([k])=>req.user.role==='admin'||req.user.module===k))));
 app.get('/api/me/security',async(req,res)=>{
  const sessions=await db.prepare('SELECT count(*) count FROM sessions WHERE user_id=? AND expires_at>? AND token_hash<>?').get(req.user.id,Date.now(),hash(req.token));

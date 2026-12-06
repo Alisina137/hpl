@@ -1,5 +1,5 @@
-export const schemaVersion=10;
-export const migrationFiles=Object.freeze(['schema-postgres.sql','migrations/002-inventory-serial.sql','migrations/003-record-lifecycle.sql','migrations/004-import-jobs.sql','migrations/005-account-lifecycle.sql','migrations/006-structured-audit.sql','migrations/007-audit-actor-snapshot.sql','migrations/008-list-performance.sql','migrations/009-notifications.sql','migrations/010-record-attachments.sql']);
+export const schemaVersion=11;
+export const migrationFiles=Object.freeze(['schema-postgres.sql','migrations/002-inventory-serial.sql','migrations/003-record-lifecycle.sql','migrations/004-import-jobs.sql','migrations/005-account-lifecycle.sql','migrations/006-structured-audit.sql','migrations/007-audit-actor-snapshot.sql','migrations/008-list-performance.sql','migrations/009-notifications.sql','migrations/010-record-attachments.sql','migrations/011-organization-pilot.sql']);
 export function pendingMigrations(versions){
  const numbers=versions.map(Number).sort((a,b)=>a-b);
  if(numbers.some((n,i)=>n!==i+1)||numbers.length>schemaVersion)throw Error('Unexpected migration history; inspect database before proceeding');

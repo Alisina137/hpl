@@ -18,6 +18,22 @@ test('role isolation, assignment, ingestion and account shutdown',async t=>{
  });
  let ready=false;const deadline=Date.now()+30000;while(Date.now()<deadline&&child.exitCode===null&&!startupError){try{const r=await api('/health');if(r.status===200){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,100))}assert.ok(ready,'API failed to start (exit='+child.exitCode+'): '+startupError+'\n'+startupLog);
  const admin=await login('admin@demo.local'),logistics=await login('logistics@demo.local','logistics');
+ const org=await api('/organization',admin);assert.equal(org.status,200);assert.equal(org.data.config.stage,'planning');assert.equal(org.data.departments.length,5);
+ const ownOrg=await api('/organization',logistics);assert.equal(ownOrg.status,200);assert.deepEqual(ownOrg.data.departments,[]);
+ assert.equal((await api('/organization',logistics,'PATCH',{name:'Fixture',departments:['logistics'],stage:'planning',version:1})).status,403);
+ const savedOrg=await api('/organization',admin,'PATCH',{name:'Pilot fixture',departments:['logistics'],stage:'planning',version:1});assert.equal(savedOrg.status,200);assert.equal(savedOrg.data.config.version,2);
+ assert.equal((await api('/organization',admin,'PATCH',{name:'Pilot fixture',departments:['logistics'],stage:'pilot',version:2})).status,409);
+ assert.equal((await api('/organization',admin,'PATCH',{name:'Conflict',departments:[],stage:'planning',version:1})).status,409);
+ assert.equal((await api('/me/onboarding',logistics,'PATCH',{key:'organization',completed:true})).status,400);
+ assert.equal((await api('/me/onboarding',logistics,'PATCH',{key:'account_security',completed:true})).data.onboarding.completed.includes('account_security'),true);
+ const feedback=await api('/pilot/feedback',logistics,'POST',{category:'workflow',message:'Fixture feedback about the workflow'});assert.equal(feedback.status,200);
+ const feedbackAdmin=await api('/pilot/feedback',admin);assert.ok(feedbackAdmin.data.items.some(f=>f.id===feedback.data.id));
+ const supportToken=await login('support@demo.local','support');assert.equal((await api('/pilot/feedback',supportToken)).data.total,0);
+ assert.equal((await api('/pilot/feedback/'+feedback.data.id,logistics,'PATCH',{status:'resolved',version:1})).status,403);
+ assert.equal((await api('/pilot/feedback/'+feedback.data.id,admin,'PATCH',{status:'reviewing',version:1})).status,200);
+ assert.equal((await api('/pilot/feedback/'+feedback.data.id,admin,'PATCH',{status:'resolved',version:1})).status,409);
+ assert.equal((await api('/pilot/feedback',logistics)).data.items[0].status,'reviewing');
+
  assert.equal((await api('/live')).status,200);
  assert.equal((await api('/admin/diagnostics')).status,401);
  assert.equal((await api('/admin/diagnostics',logistics)).status,403);

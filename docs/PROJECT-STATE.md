@@ -239,3 +239,6 @@
 
 ### Phase 8E — Monitoring, error reporting and reliability
 - Previous Phase 8D CI90 passed; Render logs confirmed earlier regex startup failure corrected by final 8D deploy. DB-aware cached readiness (/api/health), lightweight liveness (/api/live), request IDs, bounded structured anomaly logs, admin-only process-local diagnostics, push cycle aggregates, DB statement/idle timeouts, rollback connection discard and graceful shutdown. Local health command and tests. No paid monitoring, live data writes, migration or native dependencies. Mobile HTTP retains request ID; OTA optional after verification. See docs/PHASE-8E-OPERATIONS.md.
+
+### Phase 9 — Organization, onboarding, pilot and feedback
+- Added additive migration 011 for organization settings, account-version-scoped self onboarding and private feedback. Existing five departments and role rules unchanged. Admin configuration with stage transitions and onboarding gate; manager own-department readiness and employee self-checklist; private feedback submission and admin review with versions, pagination and limits. Mobile Profile > Organization and pilot localized EN/FA/PS. Existing app remains available on schema 10; new endpoints require 011. Live migration, real onboarding, actual pilot and feedback corrections not performed. See docs/PHASE-9-PILOT.md.
