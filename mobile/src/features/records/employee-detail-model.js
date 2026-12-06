@@ -16,6 +16,7 @@ export const employeeDetailMessages=Object.freeze({
  'Save outcome uncertain. Reload the latest record before trying again.':['نتیجه ذخیره نامشخص است. پیش از تلاش دوباره آخرین سابقه را بارگیری کنید.','د خوندي کولو پایله نامعلومه ده. له بیا هڅې مخکې وروستی ریکارډ پورته کړئ.'],
  'Task metadata':['جزئیات تکمیلی کار','د دندې نور جزئیات'],
  'Read-only record':['سابقه فقط خواندنی','یوازې لوستونکی ریکارډ'],
+ 'Private details are available only on records assigned to you.':['جزئیات محرمانه تنها برای سوابق واگذارشده به شما قابل مشاهده است.','محرم جزئیات یوازې هغو ریکارډونو کې لیدل کېږي چې تاسو ته سپارل شوي دي.'],
  'No additional task information':['اطلاعات بیشتری برای کار موجود نیست','د دندې نور معلومات نشته'],
  'Review changes':['بررسی تغییرات','بدلونونه وګورئ'],
  'Save status change?':['تغییر وضعیت ذخیره شود؟','د حالت بدلون خوندي شي؟']

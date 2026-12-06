@@ -10,6 +10,7 @@ const dictionary={
  'Review environment':['محیط بررسی','د بیاکتنې چاپېریال'],'Production environment':['محیط اصلی','اصلي چاپېریال'],
  'Technical checks':['بررسی‌های فنی','تخنیکي کتنې'],'Manual evidence required':['شواهد دستی لازم است','لاسي شواهد اړین دي'],
  pass:['تأیید','بریالی'],blocked:['آماده نیست','چمتو نه دی'],unknown:['نامشخص','نامعلوم'],
+ administrator_mfa:['احراز هویت چندمرحله‌ای مدیر','د مدیر څو پړاویزه تصدیق'],
  production_mode:['حالت اصلی سرور','د سرور اصلي حالت'],production_target:['محیط انتشار اصلی','اصلي خپرنیز چاپېریال'],push_configuration:['تنظیم اعلان‌ها','د خبرتیاوو تنظیم'],
  schema_current:['نسخه پایگاه داده','د ډیټابیس نسخه'],runtime_role_flags:['صلاحیت نقش پایگاه داده','د ډیټابیس رول واکونه'],referential_integrity:['یکپارچگی داده‌ها','د معلوماتو بشپړتیا'],
  organization_configured:['تنظیم سازمان','د ادارې تنظیم'],admin_onboarding:['آماده‌سازی مدیر اصلی','د عمومي مدیر چمتووالی'],department_onboarding:['آماده‌سازی بخش‌ها','د څانګو چمتووالی'],pilot_closed:['پایان آزمایش','د ازمایښت پای'],feedback_reviewed:['بررسی بازخوردها','د نظرونو کتنه'],
