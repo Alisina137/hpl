@@ -19,7 +19,8 @@ import {db} from './db.mjs';
 import {modules,keys,statusChoices,requiresReason,normalizeSerial} from './modules.mjs';
 import {validateRow} from './importer.mjs';
 import {buildImportPlan,publicPreview} from './import-preview.mjs';
-import {recordFilters} from './record-filters.mjs';
+import {recordFilters,recordOrder} from './record-filters.mjs';
+import {collaboration,addCollaboration} from './record-collaboration.mjs';
 import {mobileRecordQuery,filterMobileRows,metricSql} from './mobile-records.mjs';
 import {calendarQuery,monthSchedule} from './mobile-calendar.mjs';
 import {safeCsvCell,serializeCsv,exportOptions,exportRow} from './csv-export.mjs';
@@ -388,6 +389,10 @@ app.get('/api/:module/scan-lookup',async(req,res)=>attachmentResponse(req,res,as
  const rows=module==='inventory'?await db.prepare(base+' ORDER BY id').all(...args):await db.prepare(base+' AND external_key=?').all(...args,code);
  return {matches:matchScan(rows,code,module).slice(0,10)};
 }));
+// Collaboration reuses strict attachment scope, live session checks and the account lock.
+const collaborationWrites=createLimiter({limit:30,windowMs:600000});
+app.get('/api/:module/records/:id/collaboration',async(req,res)=>attachmentResponse(req,res,async()=>{const scope=await attachmentRecord(req);const record=await db.prepare('SELECT id,module,assigned_to,archived_at,version FROM records WHERE id=? AND module=?').get(scope.id,scope.module);return collaboration(db,record,req.user)}));
+app.post('/api/:module/records/:id/collaboration',attachmentLimit(collaborationWrites),async(req,res)=>attachmentResponse(req,res,async()=>{const scope=await attachmentRecord(req,true);const record=await db.prepare('SELECT id,module,assigned_to,archived_at,version FROM records WHERE id=? AND module=?').get(scope.id,scope.module);return addCollaboration(db,record,req.user,req.body)}));
 app.get('/api/:module/records/:id/attachments',async(req,res)=>attachmentResponse(req,res,async()=>{
  const row=await attachmentRecord(req);
  const files=await db.prepare('SELECT id,file_name,mime,byte_size,uploader_id,created_at FROM record_attachments WHERE record_id=? ORDER BY created_at DESC,id').all(row.id);
@@ -463,11 +468,11 @@ app.get('/api/:module/mobile-records',async(req,res)=>{
 });
 
 app.get('/api/:module/records',async(req,res)=>{
- let selection;try{selection=recordFilters(req.params.module,req.query,req.user)}catch(e){return fail(res,e.httpStatus||400,e.message)}
+ let selection,order;try{selection=recordFilters(req.params.module,req.query,req.user);order=recordOrder(req.params.module,req.query.sort,req.user)}catch(e){return fail(res,e.httpStatus||400,e.message)}
  return dashboardResponse(req,res,async()=>{
  const {where,args}=selection,page=Math.min(1000,Math.max(1,Number.parseInt(req.query.page,10)||1));
  const total=Number((await db.prepare('SELECT count(*) count FROM records WHERE '+where).get(...args)).count);
- const records=(await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?').all(...args,(page-1)*20)).map(r=>recordView(r,req.params.module,req.user));
+ const records=(await db.prepare('SELECT * FROM records WHERE '+where+' ORDER BY '+order+' LIMIT 20 OFFSET ?').all(...args,(page-1)*20)).map(r=>recordView(r,req.params.module,req.user));
  return {records,total,page};
  });
 });

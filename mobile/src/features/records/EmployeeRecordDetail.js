@@ -7,6 +7,8 @@ import {colors,spacing,radius} from '../../theme/tokens';
 import {useAndroidBarPadding} from '../../components/ScreenFrame';
 import {ActionButton,StatusBadge,ChoiceChip,ErrorMessage,Card,LogicalRow} from '../../components/ui';
 import RecordHistory from './RecordHistory';
+import Collaboration from './Collaboration';
+import {collaborationText} from './collaboration-model';
 import Attachments from '../attachments/Attachments';
 import {attachmentText,canUseAttachments} from '../attachments/model';
 import {canUpdateRecord} from '../../domain/presentation';
@@ -19,11 +21,11 @@ export default function EmployeeRecordDetail({lang,user,selected,closeRecord,bus
  const save=()=>{if(blocked||!body)return;if(status!==selected.status)Alert.alert(tt('Save status change?'),tt(selected.status)+' → '+tt(status),[{text:tt('Cancel'),style:'cancel'},{text:tt('Save task update'),onPress:update}]);else update()};
  return <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="none" onRequestClose={()=>{if(!reloading)closeRecord()}}><Area style={[base.overlay,Platform.OS==='android'&&{paddingTop:top+spacing.sm,paddingBottom:bottom}]}><View accessibilityViewIsModal style={styles.panel}>
   <View style={styles.header}><LogicalRow lang={lang}><View style={styles.main}><Text accessibilityRole="header" style={styles.title}>{selected.name}</Text><Text ltr style={styles.caption}>{selected.external_key}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={tt('Close record details')} disabled={busy||reloading} onPress={closeRecord} style={base.touch}><Text style={base.close}>×</Text></Pressable></LogicalRow><LogicalRow lang={lang}><StatusBadge lang={lang} status={selected.status}/><Text style={styles.caption}>{canEdit?tt('Assigned to you'):tt('Read-only record')}</Text></LogicalRow>
-   <View accessibilityRole="tablist" style={[styles.tabs,rtl&&styles.reverse]}>{['overview','history',...(canUseAttachments(user,selected)?['attachments']:[])].map(k=><ChoiceChip key={k} role="tab" style={styles.tab} label={k==='attachments'?attachmentText(lang,'Attachments',tr):tt(k==='overview'?'Overview':'History')} selected={detailTab===k} disabled={busy||reloading} onPress={()=>setDetailTab(k)}/>)}</View>
+   <View accessibilityRole="tablist" style={[styles.tabs,rtl&&styles.reverse]}>{['overview','history',...(canUseAttachments(user,selected)?['attachments','collaboration']:[])].map(k=><ChoiceChip key={k} role="tab" style={styles.tab} label={k==='collaboration'?collaborationText(lang,'Collaboration',tr):k==='attachments'?attachmentText(lang,'Attachments',tr):tt(k==='overview'?'Overview':'History')} selected={detailTab===k} disabled={busy||reloading} onPress={()=>setDetailTab(k)}/>)}</View>
   </View>
   <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
    {(stale||connectionError)&&<><ErrorMessage message={tt('Reconnect and reload this record before editing.')}/><ActionButton label={tt('Reload latest')} variant="secondary" busy={reloading} disabled={busy} onPress={reload}/></>}
-   {detailTab==='history'?<RecordHistory employee lang={lang} key={selected.id+'-'+selected.version} record={selected} call={call}/>:detailTab==='attachments'?<Attachments key={selected.module+'-'+selected.id} {...{lang,user,call,connectionError,stale}} record={selected} onChanged={onAttachmentChanged}/>:<>
+   {detailTab==='history'?<RecordHistory employee lang={lang} key={selected.id+'-'+selected.version} record={selected} call={call}/>:detailTab==='collaboration'?<Collaboration key={selected.id+'-'+selected.version} record={selected} {...{lang,call,stale,connectionError}}/>:detailTab==='attachments'?<Attachments key={selected.module+'-'+selected.id} {...{lang,user,call,connectionError,stale}} record={selected} onChanged={onAttachmentChanged}/>:<>
     {canEdit&&<Card style={styles.card}><Text accessibilityRole="header" style={styles.heading}>{tt('Task update')}</Text><Text style={styles.label}>{tt('Choose next status')}</Text>
      <View style={[styles.tabs,rtl&&styles.reverse]}><ChoiceChip label={tt('Keep current status')} selected={status===selected.status} disabled={blocked} onPress={()=>{setStatus(selected.status);setReason('')}} style={styles.tab}/>{(selected.allowed_statuses||[]).map(s=><ChoiceChip key={s} label={tt(s)} selected={s===status} disabled={blocked} style={styles.tab} onPress={()=>{setStatus(s);setReason('')}}/>)}</View>
      {!selected.allowed_statuses?.length&&<Text style={styles.caption}>{tt('No further status change')}</Text>}
